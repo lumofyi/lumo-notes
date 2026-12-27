@@ -48,7 +48,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         showOnboardingIfNeeded()
-        checkForUpdatesSilently()
+        SelfUpdater.shared.announceIfUpdated()
+        SelfUpdater.shared.checkAndHandle(manual: false)
         scheduleUpdateChecks()
     }
 
@@ -64,35 +65,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         onboardingController?.window?.makeKeyAndOrderFront(nil)
     }
 
-    // 启动时静默检查一次更新(没配置更新服务器地址就直接跳过,不打扰);有新版本就在后台
-    // 自己下载好、校验好(SelfUpdater,见 SelfUpdate.swift),下载期间完全不打扰用户,
-    // 下好了才弹一次"重启并安装"——这是参考"简光应用管家"验证过的真实现,不是假的。
-    // 便签是常驻桌面的小组件,经常一开几天不重启,只在启动时查一次不够,所以还加了个每天
-    // 一次的定时重查。
-    private func checkForUpdatesSilently() {
-        guard !AppUpdateChecker.manifestURLString.trimmingCharacters(in: .whitespaces).isEmpty else { return }
-        AppUpdateChecker.check { result in
-            guard case .updateAvailable(let manifest) = result else { return }
-            Task { @MainActor in
-                await SelfUpdater.shared.download(manifest)
-                guard case .ready(let version) = SelfUpdater.shared.state else { return }
-                let alert = NSAlert()
-                alert.messageText = "新版本 \(version) 已下载好"
-                alert.informativeText = (manifest.notes ?? "") + "\n\n点「重启并安装」会先退出便签,几秒后自动重新打开。"
-                alert.addButton(withTitle: "重启并安装")
-                alert.addButton(withTitle: "稍后")
-                NSApp.activate(ignoringOtherApps: true)
-                if alert.runModal() == .alertFirstButtonReturn {
-                    SelfUpdater.shared.installAndRelaunch()
-                }
-            }
-        }
-    }
-
+    // 便签常驻桌面，启动时与每 12 小时自动静默检查简光自有服务器（app.lumofyi.com）更新
     private func scheduleUpdateChecks() {
         updateCheckTimer?.invalidate()
-        updateCheckTimer = Timer.scheduledTimer(withTimeInterval: 24 * 60 * 60, repeats: true) { [weak self] _ in
-            self?.checkForUpdatesSilently()
+        updateCheckTimer = Timer.scheduledTimer(withTimeInterval: 12 * 60 * 60, repeats: true) { _ in
+            Task { @MainActor in
+                SelfUpdater.shared.checkAndHandle(manual: false)
+            }
         }
     }
 
@@ -113,6 +92,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         appMenu.addItem(withTitle: "关于简光.便签", action: #selector(showAboutClicked), keyEquivalent: "")
         appMenu.items.last?.target = self
         appMenu.addItem(withTitle: "更新日志", action: #selector(showChangelogClicked), keyEquivalent: "")
+        appMenu.items.last?.target = self
+        appMenu.addItem(withTitle: "检查更新…", action: #selector(checkForUpdatesClicked), keyEquivalent: "")
         appMenu.items.last?.target = self
         appMenu.addItem(withTitle: "访问简光导航（lumofyi.com）", action: #selector(openLumoWebsiteClicked), keyEquivalent: "")
         appMenu.items.last?.target = self
@@ -297,6 +278,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         NSApp.activate(ignoringOtherApps: true)
         changelogController?.window?.makeKeyAndOrderFront(nil)
+    }
+    @objc private func checkForUpdatesClicked() {
+        Task { @MainActor in
+            SelfUpdater.shared.checkAndHandle(manual: true)
+        }
     }
     @objc private func showSettingsClicked() {
         if settingsController == nil {

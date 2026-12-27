@@ -21,12 +21,11 @@ struct BadgePrefsPromptView: View {
 
 struct SettingsView: View {
     @State private var icloudEnabled = AppFiles.isICloudEnabled
+    @State private var autoDownload = AppUpdateChecker.autoDownloadEnabled
     @State private var syncMessage: String?
     @ObservedObject private var skin = AppSkinStore.shared
     @ObservedObject private var badgePrefs = RowBadgePrefs.shared
     @Environment(\.colorScheme) private var colorScheme
-    @State private var checking = false
-    @State private var checkMessage: String?
     @ObservedObject private var updater = SelfUpdater.shared
 
     var body: some View {
@@ -202,43 +201,60 @@ struct SettingsView: View {
     private var updateSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("应用更新").font(.system(size: 14, weight: .semibold))
-            Text("当前版本 \(AppUpdateChecker.currentVersion)")
+            Text("当前版本 v\(AppUpdateChecker.currentVersion)")
                 .font(.system(size: 12))
                 .foregroundColor(.secondary)
+
+            Toggle("自动检查并后台预下载更新", isOn: $autoDownload)
+                .toggleStyle(.switch)
+                .font(.system(size: 12))
+                .onChange(of: autoDownload) { newValue in
+                    AppUpdateChecker.autoDownloadEnabled = newValue
+                }
 
             switch updater.state {
             case .idle:
                 HStack(spacing: 10) {
-                    Button(checking ? "检查中…" : "检查更新") { runCheck() }
-                        .disabled(checking)
-                    if let checkMessage {
-                        Text(checkMessage).font(.system(size: 11)).foregroundColor(.secondary)
+                    Button("检查更新") { updater.checkAndHandle(manual: true) }
+                        .disabled(updater.isChecking)
+                    if let msg = updater.statusMessage {
+                        Text(msg).font(.system(size: 11)).foregroundColor(.secondary)
                     }
                 }
-            case .downloading:
+            case .checking:
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text("正在下载并校验安装包…").font(.system(size: 11)).foregroundColor(.secondary)
+                    Text("正在检查更新…").font(.system(size: 11)).foregroundColor(.secondary)
+                }
+            case .downloading(let fraction):
+                HStack(spacing: 8) {
+                    if fraction > 0 {
+                        ProgressView(value: fraction).frame(width: 140)
+                        Text("下载中…\(Int(fraction * 100))%").font(.system(size: 11)).foregroundColor(.secondary)
+                    } else {
+                        ProgressView().controlSize(.small)
+                        Text("正在连接下载…").font(.system(size: 11)).foregroundColor(.secondary)
+                    }
                 }
             case .ready(let version):
                 HStack(spacing: 10) {
                     Button("重启并安装 v\(version)") { updater.installAndRelaunch() }
                         .buttonStyle(.borderedProminent)
-                    Text("已下载好,随时可以安装").font(.system(size: 11)).foregroundColor(.green)
+                    Text("已下载好，随时可以安装").font(.system(size: 11)).foregroundColor(.green)
                 }
             case .failed(let message):
                 VStack(alignment: .leading, spacing: 4) {
-                    Button("重新检查更新") { runCheck() }
+                    Button("重新检查更新") { updater.checkAndHandle(manual: true) }
                     Text(message).font(.system(size: 11)).foregroundColor(.red)
                 }
             }
 
             if let last = AppUpdateChecker.lastCheckedAt {
-                Text("上次检查:\(DateHelper.fullText(last))")
+                Text("上次检查：\(DateHelper.fullText(last))")
                     .font(.system(size: 10))
                     .foregroundColor(.secondary.opacity(0.8))
             }
-            Text("检查到新版本会自动下载好并校验 SHA-256 与签名,点「重启并安装」会退出便签、原地替换、再自动打开。")
+            Text("更新源：简光自有服务器（app.lumofyi.com）· 自动容灾备用，强制 HTTPS + SHA-256 与签名校验。")
                 .font(.system(size: 10))
                 .foregroundColor(.secondary.opacity(0.8))
         }
@@ -285,22 +301,7 @@ struct SettingsView: View {
         .frame(maxWidth: .infinity, alignment: .center)
     }
 
-    private func runCheck() {
-        checking = true
-        checkMessage = nil
-        AppUpdateChecker.check { result in
-            checking = false
-            switch result {
-            case .upToDate:
-                checkMessage = "已是最新版本"
-            case .updateAvailable(let manifest):
-                checkMessage = nil
-                Task { await updater.download(manifest) }
-            case .failure(let message):
-                checkMessage = message
-            }
-        }
-    }
+
 }
 
 extension UpdateManifest: Identifiable {

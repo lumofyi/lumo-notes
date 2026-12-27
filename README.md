@@ -20,7 +20,7 @@
 
   | 平台 | 一键下载 | 说明 |
   | --- | --- | --- |
-  | **macOS（Apple Silicon + Intel 通用）** | [下载 简光.便签 DMG](https://github.com/lumofyi/lumo-notes/releases/download/v1.2.0/Lumo-Notes-1.2.0-macOS-universal.dmg) | 拖入「应用程序」即可使用，同时支持 M1–M5 与 Intel Mac |
+  | **macOS（Apple Silicon + Intel 通用）** | [下载 简光.便签 DMG](https://github.com/lumofyi/lumo-notes/releases/download/v1.2.1/Lumo-Notes-1.2.1-macOS-universal.dmg) | 拖入「应用程序」即可使用，同时支持 M1–M5 与 Intel Mac |
   | **ZIP 更新包** | [查看最新 Release](https://github.com/lumofyi/lumo-notes/releases/latest) | 供应用内静默更新与手动解压使用 |
 
   > **Homebrew Cask**：仓库已提供 [packaging/homebrew/lumo-notes.rb](./packaging/homebrew/lumo-notes.rb)。
@@ -54,7 +54,7 @@
   - 勾选完成的事项自动按周汇总，可一键「复制周报提示词」。
   - 配置自己的 API Key（**仅保存在本机 macOS 钥匙串**）即可通过 HTTPS 直连 DeepSeek 或任意 OpenAI 兼容接口生成周报，完全不经由作者服务器。
 - **本地优先 + iCloud 云盘同步**：默认支持 iCloud Drive 自动同步（可随时在设置中开关，切换时原子搬迁不丢数据），关闭后仅存本机。
-- **安全自动更新**：接入 GitHub Releases `latest.json`，强制 HTTPS、SHA-256 完整性校验、签名一致性校验与 POSIX 路径安全转义，支持后台下载后一键「重启并安装」。
+- **安全自动更新**：主更新源直连简光自有服务器（`https://app.lumofyi.com/api/v1/release/notes/update.json`，国内高速），并配置 GitHub Releases `latest.json` 作为自动容灾备用源；支持后台预下载实时百分比进度条、强制 HTTPS、SHA-256 与签名完整性校验、POSIX 路径安全转义及一键「重启并安装」。
 
 ---
 

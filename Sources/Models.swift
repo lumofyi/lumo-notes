@@ -535,19 +535,59 @@ struct UpdateManifest: Codable, Equatable {
 
 enum AppUpdateChecker {
     private static let lastCheckKey = "updateLastCheckAt"
-    static let defaultFeedURL = "https://github.com/lumofyi/lumo-notes/releases/latest/download/latest.json"
+    private static let autoDownloadKey = "updateAutoDownloadEnabled"
+    private static let lastSeenVersionKey = "updateLastSeenVersion"
+    private static let lastAttemptedVersionKey = "updateLastAttemptedVersion"
 
-    /// 优先级:环境变量 LUMO_NOTES_UPDATE_URL > Info.plist 的 LumoNotesUpdateFeedURL > GitHub Releases 默认地址
+    /// 主更新源：简光自有服务器（国内高速直连，由统一后台 app-admin.lumofyi.com 维护）
+    static let defaultFeedURL = "https://app.lumofyi.com/api/v1/release/notes/update.json"
+    /// 容灾备用源：GitHub Releases（主源不可达时自动无缝回退）
+    static let fallbackFeedURL = "https://github.com/lumofyi/lumo-notes/releases/latest/download/latest.json"
+
+    /// 是否开启自动检查并后台预下载更新（默认开启）
+    static var autoDownloadEnabled: Bool {
+        get {
+            if UserDefaults.standard.object(forKey: autoDownloadKey) == nil { return true }
+            return UserDefaults.standard.bool(forKey: autoDownloadKey)
+        }
+        set {
+            UserDefaults.standard.set(newValue, forKey: autoDownloadKey)
+        }
+    }
+
+    static var lastSeenVersion: String? {
+        get { UserDefaults.standard.string(forKey: lastSeenVersionKey) }
+        set { UserDefaults.standard.set(newValue, forKey: lastSeenVersionKey) }
+    }
+
+    static var lastAttemptedVersion: String? {
+        get { UserDefaults.standard.string(forKey: lastAttemptedVersionKey) }
+        set { UserDefaults.standard.set(newValue, forKey: lastAttemptedVersionKey) }
+    }
+
+    /// 兼容旧引用：主更新源地址
     static var manifestURLString: String {
+        feedURLCandidates().first ?? defaultFeedURL
+    }
+
+    /// 更新源候选列表（按优先级排列）：
+    /// 1) 环境变量 LUMO_NOTES_UPDATE_URL（自定义时仅使用该地址，不回退）
+    /// 2) Info.plist 的 LumoNotesUpdateFeedURL（或 defaultFeedURL）+ fallbackFeedURL（自动去重）
+    static func feedURLCandidates() -> [String] {
         if let env = ProcessInfo.processInfo.environment["LUMO_NOTES_UPDATE_URL"]?.trimmingCharacters(in: .whitespacesAndNewlines),
            !env.isEmpty {
-            return env
+            return [env]
         }
+        var primary = defaultFeedURL
         if let plist = Bundle.main.infoDictionary?["LumoNotesUpdateFeedURL"] as? String {
             let trimmed = plist.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !trimmed.isEmpty { return trimmed }
+            if !trimmed.isEmpty { primary = trimmed }
         }
-        return defaultFeedURL
+        var urls = [primary]
+        if !urls.contains(fallbackFeedURL) {
+            urls.append(fallbackFeedURL)
+        }
+        return urls
     }
 
     static var currentArch: String {
@@ -559,12 +599,15 @@ enum AppUpdateChecker {
     }
 
     static var currentVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.2.0"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.2.1"
     }
 
     static var lastCheckedAt: Date? {
         UserDefaults.standard.object(forKey: lastCheckKey) as? Date
     }
+
+    /// 当前实际命中的更新源域名（仅用于界面展示）
+    static var lastSuccessfulSource: String?
 
     enum CheckResult {
         case upToDate
@@ -584,7 +627,7 @@ enum AppUpdateChecker {
 
     /// 兼容两种清单格式:
     /// 1) 多平台 latest.json: { version, releaseNotes, platforms: { "darwin-universal" | "darwin-arm64" | "darwin-x64": { url, sha256 } } }
-    /// 2) 旧版单层 update.json: { version, notes, downloadURL, sha256 }
+    /// 2) 简光自有服务器 / 旧版单层 update.json: { version, notes, downloadURL, sha256 }
     static func parseManifest(from data: Data, arch: String = currentArch) -> UpdateManifest? {
         struct MultiPlatformAsset: Decodable {
             let url: String
@@ -611,26 +654,47 @@ enum AppUpdateChecker {
         return try? JSONDecoder().decode(UpdateManifest.self, from: data)
     }
 
+    /// 按 feedURLCandidates() 顺序尝试检查更新；主源不可达或格式异常时自动回退备用源。
     static func check(completion: @escaping (CheckResult) -> Void) {
-        let urlStr = manifestURLString.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !urlStr.isEmpty, let url = URL(string: urlStr), isAllowedDownloadURL(url) else {
+        let candidates = feedURLCandidates().compactMap { raw -> URL? in
+            let s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !s.isEmpty, let url = URL(string: s), isAllowedDownloadURL(url) else { return nil }
+            return url
+        }
+        guard !candidates.isEmpty else {
             completion(.failure("更新源地址无效"))
             return
         }
-        URLSession.shared.dataTask(with: url) { data, response, error in
+        tryNext(candidates, index: 0, completion: completion)
+    }
+
+    private static func tryNext(_ urls: [URL], index: Int, completion: @escaping (CheckResult) -> Void) {
+        guard index < urls.count else {
             DispatchQueue.main.async {
                 UserDefaults.standard.set(Date(), forKey: lastCheckKey)
-                let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-                guard error == nil, (200..<300).contains(status), let data,
-                      let manifest = parseManifest(from: data) else {
-                    completion(.failure("检查失败,请确认网络畅通或稍后重试"))
-                    return
+                completion(.failure("连接更新服务器失败，请确认网络畅通或稍后重试"))
+            }
+            return
+        }
+        let url = urls[index]
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 15
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        URLSession.shared.dataTask(with: request) { data, response, error in
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            if error == nil, (200..<300).contains(status), let data,
+               let manifest = parseManifest(from: data) {
+                DispatchQueue.main.async {
+                    UserDefaults.standard.set(Date(), forKey: lastCheckKey)
+                    lastSuccessfulSource = url.host
+                    if isVersion(manifest.version, newerThan: currentVersion) {
+                        completion(.updateAvailable(manifest))
+                    } else {
+                        completion(.upToDate)
+                    }
                 }
-                if isVersion(manifest.version, newerThan: currentVersion) {
-                    completion(.updateAvailable(manifest))
-                } else {
-                    completion(.upToDate)
-                }
+            } else {
+                tryNext(urls, index: index + 1, completion: completion)
             }
         }.resume()
     }

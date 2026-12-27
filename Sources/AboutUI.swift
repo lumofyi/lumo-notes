@@ -101,6 +101,11 @@ final class AboutWindowController: NSWindowController {
 // MARK: - 更新日志
 
 private let changelogText = """
+1.2.1（自有服务器自动更新）
+• 自动更新默认接入简光自有服务器（app.lumofyi.com），国内高速直连；GitHub Releases 作为容灾备用源
+• 支持后台预下载实时百分比进度条、已校验更新包缓存复用与升级后首次启动提示
+• 菜单栏新增「检查更新…」快捷入口，设置页新增「自动检查并后台预下载更新」开关
+
 1.2.0（正式开源版 · 简光出品）
 • 全面更名为「简光.便签」（Lumo Notes），采用 Apple Silicon + Intel 通用二进制
 • 开源零依赖：AI 周报改为本机钥匙串存储 API Key，HTTPS 直连 DeepSeek / 任意 OpenAI 兼容接口

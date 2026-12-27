@@ -174,6 +174,17 @@ do {
     """.data(using: .utf8)!
     let parsedLegacy = AppUpdateChecker.parseManifest(from: legacyJSON, arch: "x64")
     expect(parsedLegacy?.version == "1.2.0" && parsedLegacy?.downloadURL == "https://example.com/old.zip", "向后兼容旧版单层 update.json")
+
+    let candidates = AppUpdateChecker.feedURLCandidates()
+    expect(candidates.first == "https://app.lumofyi.com/api/v1/release/notes/update.json", "主更新源默认指向简光自有服务器 app.lumofyi.com")
+    expect(candidates.count == 2 && candidates[1] == "https://github.com/lumofyi/lumo-notes/releases/latest/download/latest.json", "备用更新源默认配置 GitHub Releases 容灾回退")
+
+    let ownServerPayload = """
+    {"downloadURL":"https://app.lumofyi.com/dl/LumoNotes-1.2.1.zip","notes":"自动更新测试","sha256":"\(String(repeating: "c", count: 64))","version":"1.2.1"}
+    """.data(using: .utf8)!
+    let parsedOwn = AppUpdateChecker.parseManifest(from: ownServerPayload)
+    expect(parsedOwn?.version == "1.2.1" && parsedOwn?.downloadURL == "https://app.lumofyi.com/dl/LumoNotes-1.2.1.zip", "正确解析简光自有服务器 update.json 载荷")
+    expect(AppUpdateChecker.isVersion("1.2.1", newerThan: "1.2.0") && AppUpdateChecker.isVersion("1.2.1", newerThan: "1.1"), "1.2.1 严格新于 1.2.0 与 1.1")
 }
 
 print("=== 6. 自更新安全工具（Shell 转义 / .app 自动探测 / SHA-256） ===")

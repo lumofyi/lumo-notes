@@ -34,7 +34,7 @@
 - **Apple Reminders Sync**: Quick This Week / Next Week due-date picker synced directly to macOS Reminders.
 - **Local-First AI Weekly Reports**: Completed items are grouped weekly with one-click prompt copy. Configure your own API key (stored **strictly in your local macOS Keychain**) to call DeepSeek or any OpenAI-compatible HTTPS endpoint directly — zero intermediary servers.
 - **iCloud Drive Sync**: Toggle seamlessly between local storage and iCloud Drive with atomic file migration and backward-compatible data directory resolution.
-- **Secure Auto-Update**: Fetches GitHub Releases `latest.json`, verifies HTTPS, SHA-256 checksum, bundle ID, version, and code signature integrity before safe in-place replacement.
+- **Secure Auto-Update**: Uses Lumo's own HTTPS server (`https://app.lumofyi.com/api/v1/release/notes/update.json`) as the primary feed with automatic fallback to GitHub Releases `latest.json`. Supports live download progress, SHA-256 checksum, bundle ID, version, and code signature integrity verification before safe in-place replacement.
 
 ---
 

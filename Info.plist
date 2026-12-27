@@ -17,9 +17,9 @@
 	<key>CFBundleExecutable</key>
 	<string>LumoNotes</string>
 	<key>CFBundleVersion</key>
-	<string>120</string>
+	<string>121</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.2.0</string>
+	<string>1.2.1</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>LSMinimumSystemVersion</key>
@@ -29,7 +29,7 @@
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>LumoNotesUpdateFeedURL</key>
-	<string>https://github.com/lumofyi/lumo-notes/releases/latest/download/latest.json</string>
+	<string>https://app.lumofyi.com/api/v1/release/notes/update.json</string>
 	<key>NSRemindersUsageDescription</key>
 	<string>把便签中带截止日期的事项同步到系统提醒事项，让 macOS 在今日待办中展示并到点通知你。</string>
 	<key>NSRemindersFullAccessUsageDescription</key>

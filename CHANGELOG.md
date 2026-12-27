@@ -1,5 +1,13 @@
 # 更新日志
 
+## v1.2.1（2026-12-27）— 接入自有服务器自动更新
+
+### 新增与改进
+- 自动更新主源接入 **简光自有服务器（`https://app.lumofyi.com/api/v1/release/notes/update.json`）**，国内高速直连；`https://github.com/lumofyi/lumo-notes/releases/latest/download/latest.json` 作为自动容灾备用源。
+- 后台静默下载支持实时进度条百分比显示（`URLSessionDownloadDelegate`）、已校验更新包缓存复用与升级后首次启动提示。
+- 菜单栏「简光.便签」新增「检查更新…」快捷入口；设置页新增「自动检查并后台预下载更新」开关，定时检查周期优化为每 12 小时一次。
+- `publish_update.sh` 升级为对接简光统一发版后台（`product=notes`）的增量安全发布脚本（支持 `--dry-run`、`--publish`、`--force` 与回读校验）。
+
 ## v1.2.0（2026-12-27）— 正式开源版 · 简光出品
 
 ### 新增与改进
