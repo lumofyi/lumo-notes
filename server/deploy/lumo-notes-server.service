@@ -1,0 +1,20 @@
+[Unit]
+Description=简光.便签 (Lumo Notes) 后端服务
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/opt/lumo-notes/lumo-notes-server
+EnvironmentFile=/opt/lumo-notes/env
+WorkingDirectory=/opt/lumo-notes
+Restart=on-failure
+RestartSec=3
+User=lumonotes
+Group=lumonotes
+
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/opt/lumo-notes
+
+[Install]
+WantedBy=multi-user.target

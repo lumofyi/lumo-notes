@@ -1,0 +1,91 @@
+name: Release (macOS Universal)
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-macos:
+    runs-on: macos-15
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      zip_name: ${{ steps.meta.outputs.zip_name }}
+      dmg_name: ${{ steps.meta.outputs.dmg_name }}
+      zip_sha256: ${{ steps.meta.outputs.zip_sha256 }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and package Universal app, DMG, and ZIP
+        id: meta
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          APP_VERSION="$VERSION" ./build.sh
+
+          APP="build/简光.便签.app"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${VERSION}" "$APP/Contents/Info.plist"
+          codesign --force --deep --sign - "$APP"
+          codesign --verify --deep --strict "$APP"
+
+          DMG="build/简光.便签-${VERSION}.dmg"
+          ZIP="build/Lumo-Notes-${VERSION}-macOS-universal.zip"
+
+          STAGE="$(mktemp -d)"
+          ditto --norsrc --noextattr --noqtn "$APP" "$STAGE/简光.便签.app"
+          xattr -cr "$STAGE/简光.便签.app"
+          codesign --force --deep --sign - "$STAGE/简光.便签.app"
+          codesign --verify --deep --strict "$STAGE/简光.便签.app"
+          ln -s /Applications "$STAGE/Applications"
+          hdiutil create -volname "简光.便签" -srcfolder "$STAGE" -fs HFS+ -format UDZO -imagekey zlib-level=9 -ov "$DMG" > /dev/null
+          hdiutil verify "$DMG" > /dev/null
+          ditto -c -k --keepParent --norsrc "$STAGE/简光.便签.app" "$ZIP"
+          rm -rf "$STAGE"
+          ZIP_SHA="$(shasum -a 256 "$ZIP" | awk '{print $1}')"
+
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "zip_name=Lumo-Notes-${VERSION}-macOS-universal.zip" >> "$GITHUB_OUTPUT"
+          echo "dmg_name=简光.便签-${VERSION}.dmg" >> "$GITHUB_OUTPUT"
+          echo "zip_sha256=${ZIP_SHA}" >> "$GITHUB_OUTPUT"
+
+      - name: Generate latest.json
+        run: |
+          python3 - << 'PY' > build/latest.json
+          import json, os, re, datetime
+          version = os.environ["GITHUB_REF_NAME"].lstrip("v")
+          base = f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/download/{os.environ['GITHUB_REF_NAME']}"
+          notes = f"简光.便签 v{version} 更新"
+          try:
+              text = open("CHANGELOG.md", encoding="utf-8").read()
+              m = re.search(rf"## v{re.escape(version)}\b.*?\n(.*?)(?=\n## v|\Z)", text, re.S)
+              if m:
+                  lines = [ln.strip() for ln in m.group(1).splitlines() if ln.strip() and not ln.strip().startswith("###")]
+                  if lines:
+                      notes = "\n".join(lines)[:800]
+          except Exception:
+              pass
+          zip_name = f"Lumo-Notes-{version}-macOS-universal.zip"
+          data = {
+              "version": version,
+              "releaseNotes": notes,
+              "publishedAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+              "platforms": {
+                  "darwin-universal": {
+                      "url": f"{base}/{zip_name}",
+                      "sha256": "${{ steps.meta.outputs.zip_sha256 }}".strip()
+                  }
+              }
+          }
+          print(json.dumps(data, ensure_ascii=False, indent=2))
+          PY
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            build/${{ steps.meta.outputs.dmg_name }}
+            build/${{ steps.meta.outputs.zip_name }}
+            build/latest.json

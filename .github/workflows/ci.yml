@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos-check:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Strict Swift typecheck
+        run: swiftc -typecheck -warnings-as-errors -swift-version 5 -target arm64-apple-macos13.0 Sources/*.swift
+      - name: Run client unit tests
+        run: bash Tests/run.sh
+      - name: Build universal macOS binary
+        run: ./build.sh
+
+  server-check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+      - name: go vet
+        run: go vet ./...
+      - name: go test -race
+        run: go test -race -v ./...

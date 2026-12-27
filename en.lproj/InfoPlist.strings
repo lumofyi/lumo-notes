@@ -1,0 +1,4 @@
+"CFBundleName" = "Lumo Notes";
+"CFBundleDisplayName" = "Lumo Notes";
+"NSRemindersUsageDescription" = "Sync checklist items with due dates to Apple Reminders for timely notifications.";
+"NSRemindersFullAccessUsageDescription" = "Sync checklist items with due dates to Apple Reminders for timely notifications.";

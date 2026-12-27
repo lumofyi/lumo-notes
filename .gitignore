@@ -1,0 +1,23 @@
+# macOS
+.DS_Store
+
+# Swift 编译产物、应用包与安装包
+.build/
+build/
+out/
+*.app/
+*.dmg
+*.zip
+AppIcon.icns
+
+# 后端敏感配置、本地数据库与编译二进制
+server/.env
+server/data/
+server/*.db
+server/xiangzi-notes-server
+server/lumo-notes-server
+
+# 本地 AI / 编辑器工具目录
+.claude/
+.v2c/
+.video_agent/

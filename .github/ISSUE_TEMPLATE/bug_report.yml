@@ -1,0 +1,31 @@
+name: Bug 反馈
+description: 报告 简光.便签（Lumo Notes）的异常或崩溃问题
+labels: [bug]
+body:
+  - type: input
+    id: os
+    attributes:
+      label: macOS 版本与芯片
+      placeholder: 例如 macOS 26.1 / Apple M3 Pro
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 应用版本
+      placeholder: 例如 v1.2.0
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      placeholder: 1. 打开 ...\n2. 点击 ...\n3. 出现 ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望行为与实际行为
+    validations:
+      required: true

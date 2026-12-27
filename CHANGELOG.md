@@ -1,0 +1,29 @@
+# 更新日志
+
+## v1.2.0（2026-12-27）— 正式开源版 · 简光出品
+
+### 新增与改进
+- 全面更名为 **简光.便签（Lumo Notes）**，打包为 **Universal 通用二进制（Apple Silicon `arm64` + Intel `x86_64`）**，Bundle ID 升级为 `com.lumofyi.lumo-notes` 并自动迁移旧版偏好设置。
+- 加入完整「简光 · lumofyi.com 出品」品牌标识（关于页、引导页、设置页页脚、菜单栏与双语 README）。
+- **开源零后端依赖**：AI 周报改为 API Key 仅存本机 macOS Keychain，通过 HTTPS 直连 DeepSeek 或任意 OpenAI 兼容接口（支持自定义端点与模型）。
+- **升级自动更新器**：默认接入 GitHub Releases 多平台 `latest.json`（兼容旧版 `update.json`），强制 HTTPS、SHA-256 与签名一致性校验，并自动探测 `.app` 名称。
+- **工程化与测试**：新增 `Tests/run.sh` 客户端自动化测试、扩充 Go 后端单元测试、配置 GitHub Actions CI/CD、MIT 协议、CONTRIBUTING、SECURITY 与 Homebrew Cask。
+
+### 修复
+- 补充 `Combine` 显式导入，实现 `swiftc -typecheck -warnings-as-errors` 零警告。
+- 修复 `RefreshingGlassContainer` 在 macOS 13–25 上无谓每 2.5 秒重建视图的 CPU 消耗问题，并添加 `#if compiler(>=6.2)` 兼容 macOS 15 SDK 编译。
+- 修复「项目管理」修改/排序/删除后便签窗口不实时刷新的 Bug（补充 `@ObservedObject` 与 `.projectDidDelete` 广播）。
+- 修复孤立 `projectId` 导致事项在清单和文本中隐身丢失的 Bug（统一兜底归入未分配项目）。
+- 修复空行退格监听器在多窗口/设置窗下跨窗口误删事项的 Bug。
+- 修复 `SettingsUI` 中 iCloud 切换错误提示串位到「应用更新」区的问题，改用先落盘再原子写入的安全搬迁策略。
+- 修复 `HistoryUI` 顶部周报区域未监听 `HistoryStore` 变化及未配置 Key 时启动即报红字的问题。
+- 修复 `SelfUpdater` shell 脚本路径未转义的注入隐患，改为 POSIX 单引号安全转义。
+- 优化首次启动体验：将事项标签偏好合并入统一引导页，移除强弹私服登录窗；删除非空便签前新增二次确认。
+- Go 后端增加 1 MB JSON 请求体上限保护并完成仓库脱敏清理。
+
+## v1.1.0
+- 上线应用内静默自动更新（后台下载、SHA-256 校验、签名校验、重启安装）。
+- 新增纸张纹理皮肤、自定义背景图与跟随系统深浅色自动切换。
+
+## v1.0.0
+- 首个版本发布：桌面壁纸层玻璃便签、勾选清单、分组/项目、优先级、拖拽排序、系统提醒事项同步、iCloud 同步与历史记录周报。

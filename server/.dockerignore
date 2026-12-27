@@ -1,0 +1,7 @@
+data.db
+data/
+xiangzi-notes-server
+lumo-notes-server
+.env
+deploy/
+*.md

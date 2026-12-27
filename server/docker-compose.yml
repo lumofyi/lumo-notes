@@ -1,0 +1,16 @@
+# 本地开发用:直接把 8080 端口发布出来,Mac App 可通过 LUMO_NOTES_SERVER_URL=http://localhost:8080 联调。
+# 线上部署推荐使用 docker-compose.prod.yml 搭配反向代理提供 HTTPS。
+name: lumo-notes
+
+services:
+  app:
+    build: .
+    image: lumo-notes-server:latest
+    container_name: lumo-notes-backend
+    env_file:
+      - .env
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./data:/data
+    restart: unless-stopped

@@ -1,0 +1,155 @@
+import AppKit
+import SwiftUI
+
+// MARK: - 便签介绍
+
+struct AboutView: View {
+    private var version: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.2.0"
+    }
+
+    var body: some View {
+        VStack(spacing: 14) {
+            if let icon = NSApp.applicationIconImage {
+                Image(nsImage: icon)
+                    .resizable()
+                    .frame(width: 72, height: 72)
+                    .cornerRadius(16)
+                    .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
+            } else {
+                Image(systemName: "note.text")
+                    .font(.system(size: 44))
+                    .foregroundColor(.secondary)
+            }
+
+            VStack(spacing: 4) {
+                Text("简光.便签")
+                    .font(.title2).bold()
+                Text("Lumo Notes · v\(version)")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+
+            Text("桌面玻璃便签 × 待办清单融合工具：固定在桌面壁纸层，不遮挡其他窗口。支持项目分组、优先级、拖拽排序、系统提醒事项同步、iCloud 云盘同步与本机直连 AI 周报。")
+                .font(.system(size: 12.5))
+                .multilineTextAlignment(.center)
+                .foregroundColor(.secondary)
+                .frame(maxWidth: 320)
+
+            HStack(spacing: 10) {
+                Button {
+                    if let url = URL(string: "https://lumofyi.com") {
+                        NSWorkspace.shared.open(url)
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "sparkles")
+                            .font(.system(size: 10))
+                        Text("简光 · lumofyi.com 出品")
+                            .font(.system(size: 11, weight: .semibold))
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 5)
+                    .background(Capsule().fill(Color(red: 0.694, green: 0.212, blue: 0.129).opacity(0.12)))
+                    .foregroundColor(Color(red: 0.694, green: 0.212, blue: 0.129))
+                }
+                .buttonStyle(.plain)
+                .help("访问简光导航（https://lumofyi.com）")
+
+                Button {
+                    if let url = URL(string: "https://github.com/lumofyi/lumo-notes") {
+                        NSWorkspace.shared.open(url)
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "chevron.left.forwardslash.chevron.right")
+                            .font(.system(size: 10))
+                        Text("GitHub 开源 · MIT")
+                            .font(.system(size: 11, weight: .medium))
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 5)
+                    .background(Capsule().fill(Color.primary.opacity(0.08)))
+                    .foregroundColor(.primary)
+                }
+                .buttonStyle(.plain)
+                .help("打开开源仓库 https://github.com/lumofyi/lumo-notes")
+            }
+            .padding(.top, 4)
+        }
+        .padding(26)
+        .frame(width: 400, height: 320)
+    }
+}
+
+final class AboutWindowController: NSWindowController {
+    convenience init() {
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 400, height: 320),
+            styleMask: [.titled, .closable],
+            backing: .buffered,
+            defer: false
+        )
+        window.title = "关于简光.便签"
+        window.center()
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: AboutView())
+        self.init(window: window)
+    }
+}
+
+// MARK: - 更新日志
+
+private let changelogText = """
+1.2.0（正式开源版 · 简光出品）
+• 全面更名为「简光.便签」（Lumo Notes），采用 Apple Silicon + Intel 通用二进制
+• 开源零依赖：AI 周报改为本机钥匙串存储 API Key，HTTPS 直连 DeepSeek / 任意 OpenAI 兼容接口
+• 升级自动更新：接入 GitHub Releases 多平台 latest.json，强制 HTTPS + SHA-256 + POSIX 路径安全转义
+• 修复项目管理改动后便签不实时刷新、孤立项目导致事项隐藏、跨窗口退格误删等问题
+• 优化首次启动体验（统一引导窗口，移除强弹登录窗），删除非空便签前增加二次确认
+• 修复 iCloud 切换时错误提示串位，改用原子写入安全迁移并平滑兼容旧版数据目录
+• 补齐客户端与 Go 后端自动化单元测试、CI/CD 工作流与 MIT 开源文档
+
+1.1.0
+• 上线后台静默自动更新（下载、SHA-256 校验、签名校验、重启并安装）
+• 新增纸张纹理皮肤、自定义背景图与「跟随系统深浅色」切换
+
+1.0.0
+• 桌面贴纸便签，固定壁纸层，不遮挡其他窗口
+• 勾选清单、项目分组、拖拽排序、优先级（P0/P1/P2）、备注与链接跳转
+• 截止日期同步系统提醒事项，统一下午 5 点提醒
+• iCloud 自动同步，历史记录按周汇总，一键复制周报提示词
+"""
+
+struct ChangelogView: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("更新日志")
+                .font(.headline)
+            ScrollView {
+                Text(changelogText)
+                    .font(.system(size: 12.5))
+                    .lineSpacing(3)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .padding(20)
+        .frame(width: 420, height: 360)
+    }
+}
+
+final class ChangelogWindowController: NSWindowController {
+    convenience init() {
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 420, height: 360),
+            styleMask: [.titled, .closable],
+            backing: .buffered,
+            defer: false
+        )
+        window.title = "更新日志"
+        window.center()
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: ChangelogView())
+        self.init(window: window)
+    }
+}

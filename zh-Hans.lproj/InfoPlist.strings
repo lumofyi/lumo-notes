@@ -1,0 +1,4 @@
+"CFBundleName" = "简光.便签";
+"CFBundleDisplayName" = "简光.便签";
+"NSRemindersUsageDescription" = "把便签中带截止日期的事项同步到系统提醒事项，让 macOS 在今日待办中展示并到点通知你。";
+"NSRemindersFullAccessUsageDescription" = "把便签中带截止日期的事项同步到系统提醒事项，让 macOS 在今日待办中展示并到点通知你。";

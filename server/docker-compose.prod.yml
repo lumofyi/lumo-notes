@@ -1,0 +1,27 @@
+# 线上部署模板:接到你现有的 Caddy/Nginx 反向代理所在的外部 Docker 网络即可,
+# 由反向代理统一管理 80/443 与 HTTPS 证书。
+#
+# 用法(在服务器上 server/ 目录下):
+#   cp deploy/env.example .env   # 填入真实的 SMS_ACCESS_KEY_ID 等值以及 SECRET_ENCRYPTION_KEY
+#   docker compose -f docker-compose.prod.yml up -d --build
+name: lumo-notes
+
+services:
+  app:
+    build: .
+    image: lumo-notes-server:latest
+    container_name: lumo-notes-backend
+    env_file:
+      - .env
+    volumes:
+      - ./data:/data
+      - ./dl:/dl
+    environment:
+      - DOWNLOAD_DIR=/dl
+    networks:
+      - proxy_internal
+    restart: unless-stopped
+
+networks:
+  proxy_internal:
+    external: true

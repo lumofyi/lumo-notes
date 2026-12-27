@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleName</key>
+	<string>Lumo Notes</string>
+	<key>CFBundleDisplayName</key>
+	<string>Lumo Notes</string>
+	<key>LSHasLocalizedDisplayName</key>
+	<true/>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>zh-Hans</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
+	<key>CFBundleIdentifier</key>
+	<string>com.lumofyi.lumo-notes</string>
+	<key>CFBundleExecutable</key>
+	<string>LumoNotes</string>
+	<key>CFBundleVersion</key>
+	<string>120</string>
+	<key>CFBundleShortVersionString</key>
+	<string>1.2.0</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>13.0</string>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.productivity</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>LumoNotesUpdateFeedURL</key>
+	<string>https://github.com/lumofyi/lumo-notes/releases/latest/download/latest.json</string>
+	<key>NSRemindersUsageDescription</key>
+	<string>把便签中带截止日期的事项同步到系统提醒事项，让 macOS 在今日待办中展示并到点通知你。</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>把便签中带截止日期的事项同步到系统提醒事项，让 macOS 在今日待办中展示并到点通知你。</string>
+</dict>
+</plist>
