@@ -30,7 +30,7 @@ jobs:
           codesign --force --deep --sign - "$APP"
           codesign --verify --deep --strict "$APP"
 
-          DMG="build/简光.便签-${VERSION}.dmg"
+          DMG="build/Lumo-Notes-${VERSION}-macOS-universal.dmg"
           ZIP="build/Lumo-Notes-${VERSION}-macOS-universal.zip"
 
           STAGE="$(mktemp -d)"
@@ -47,7 +47,7 @@ jobs:
 
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "zip_name=Lumo-Notes-${VERSION}-macOS-universal.zip" >> "$GITHUB_OUTPUT"
-          echo "dmg_name=简光.便签-${VERSION}.dmg" >> "$GITHUB_OUTPUT"
+          echo "dmg_name=Lumo-Notes-${VERSION}-macOS-universal.dmg" >> "$GITHUB_OUTPUT"
           echo "zip_sha256=${ZIP_SHA}" >> "$GITHUB_OUTPUT"
 
       - name: Generate latest.json
