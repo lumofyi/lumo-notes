@@ -56,7 +56,10 @@ NOTES_FILE="release-notes/${VER}.txt"
 HAVE_DMG=0; [ -f "$DMG" ] && HAVE_DMG=1
 
 PLIST="$APP/Contents/Info.plist"
-[ -f "$PLIST" ] || { echo "找不到 $PLIST，无法核对版本号" >&2; exit 1; }
+if [ ! -f "$PLIST" ] && [ -f "/Applications/简光.便签.app/Contents/Info.plist" ]; then
+  PLIST="/Applications/简光.便签.app/Contents/Info.plist"
+fi
+[ -f "$PLIST" ] || { echo "找不到 $APP 或 /Applications/简光.便签.app 的 Info.plist，无法核对版本号" >&2; exit 1; }
 APPVER="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$PLIST")"
 [ "$APPVER" = "$VER" ] || { echo "版本不一致：app 是 $APPVER，你要发布的是 $VER" >&2; exit 1; }
 BUILDNO="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$PLIST")"

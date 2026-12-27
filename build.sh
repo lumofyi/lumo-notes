@@ -1,6 +1,8 @@
 #!/bin/zsh
 # 编译并打包 简光.便签.app（默认 Universal 通用二进制：Apple Silicon arm64 + Intel x86_64，macOS 13+）
 # 快捷开发单架构编译：BUILD_ARCH=arm64 ./build.sh
+# 本机默认安装到 /Applications/简光.便签.app 并清理所有旧副本（始终仅保留唯一最新版）；
+# CI 或传 LUMO_NO_OPEN=1 时仅输出到 build/简光.便签.app。
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -14,6 +16,7 @@ BUILD_ARCH="${BUILD_ARCH:-universal}"
 APP_NAME="简光.便签.app"
 OUT_DIR="build"
 OUT_APP="${OUT_DIR}/${APP_NAME}"
+INSTALL_APP="/Applications/${APP_NAME}"
 
 # 在不会被 iCloud/Finder 同步污染的 /tmp 目录里组装与签名，防止 detritus 导致 codesign 失败
 STAGE="$(mktemp -d /tmp/lumo-notes-build.XXXXXX)"
@@ -83,3 +86,40 @@ ditto --norsrc --noextattr --noqtn "$APP" "$OUT_APP"
 echo "✅ 打包完成: $PWD/$OUT_APP"
 echo "   架构: $(lipo -info "$OUT_APP/Contents/MacOS/LumoNotes")"
 echo "   大小: $(du -sh "$OUT_APP" | cut -f1)"
+
+# CI 或 release.sh 调用时仅保留 build/ 产物，不动本机 /Applications
+if [ -n "${CI:-}" ] || [ -n "${LUMO_NO_OPEN:-}" ]; then
+    exit 0
+fi
+
+# ---- 本机安装：退出旧版本 → 安装到 /Applications/简光.便签.app → 清理全部旧副本 → 刷新登记并启动 ----
+echo "正在更新本地唯一应用: $INSTALL_APP …"
+pkill -TERM -f "Contents/MacOS/LumoNotes" 2>/dev/null || true
+pkill -TERM -f "Contents/MacOS/DesktopNotes" 2>/dev/null || true
+for _ in $(seq 1 16); do
+    pgrep -f "Contents/MacOS/LumoNotes" >/dev/null || pgrep -f "Contents/MacOS/DesktopNotes" >/dev/null || break
+    sleep 0.5
+done
+
+rm -rf "$INSTALL_APP"
+ditto --norsrc --noextattr --noqtn "$APP" "$INSTALL_APP"
+xattr -cr "$INSTALL_APP"
+codesign --verify --deep --strict "$INSTALL_APP"
+
+rm -rf "$OUT_APP"
+
+# 清理全盘其他重复/旧副本（移至废纸篓，始终仅保留 /Applications/简光.便签.app）
+LSREG="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
+TS="$(date +%s)"
+mdfind "kMDItemCFBundleIdentifier == 'com.lumofyi.lumo-notes' || kMDItemCFBundleIdentifier == 'local.desktopnotes' || kMDItemFSName == 'Lumo Notes.app' || kMDItemFSName == '简光.便签.app'" 2>/dev/null | while IFS= read -r p; do
+    case "$p" in
+        "$INSTALL_APP"|"$INSTALL_APP"/*|*/.Trash/*|"") continue ;;
+    esac
+    if [ -e "$p" ]; then
+        mv "$p" "$HOME/.Trash/old-${TS}-$(basename "$p")" && echo "旧副本已移至废纸篓: $p" || echo "警告：无法移动旧副本: $p" >&2
+    fi
+done
+
+[ -x "$LSREG" ] && "$LSREG" -f "$INSTALL_APP" 2>/dev/null || true
+open "$INSTALL_APP"
+echo "✅ 已安装并启动唯一最新版: $INSTALL_APP"

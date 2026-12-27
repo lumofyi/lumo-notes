@@ -3,12 +3,14 @@
 # 生成：
 #   build/简光.便签-<版本>.dmg
 #   build/Lumo-Notes-<版本>-macOS-universal.zip
+# 非 CI 本机运行时：自动安装至 /Applications/简光.便签.app 并清理 build/ 与其他旧副本，始终仅保留唯一最新版。
 set -euo pipefail
 cd "$(dirname "$0")"
 
-./build.sh
+LUMO_NO_OPEN=1 ./build.sh
 
 APP="build/简光.便签.app"
+INSTALL_APP="/Applications/简光.便签.app"
 VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" "$APP/Contents/Info.plist")
 DMG="build/简光.便签-${VERSION}.dmg"
 ZIP="build/Lumo-Notes-${VERSION}-macOS-universal.zip"
@@ -54,3 +56,36 @@ echo "✅ DMG 安装包: $PWD/$DMG ($(du -h "$DMG" | cut -f1))"
 echo "   SHA-256: $(shasum -a 256 "$DMG" | awk '{print $1}')"
 echo "✅ ZIP 更新包: $PWD/$ZIP ($(du -h "$ZIP" | cut -f1))"
 echo "   SHA-256: $(shasum -a 256 "$ZIP" | awk '{print $1}')"
+
+if [ -n "${CI:-}" ] || [ -n "${LUMO_NO_OPEN:-}" ]; then
+    exit 0
+fi
+
+# 同步更新本地唯一应用并清理 build/简光.便签.app 及其他旧副本
+pkill -TERM -f "Contents/MacOS/LumoNotes" 2>/dev/null || true
+pkill -TERM -f "Contents/MacOS/DesktopNotes" 2>/dev/null || true
+for _ in $(seq 1 16); do
+    pgrep -f "Contents/MacOS/LumoNotes" >/dev/null || pgrep -f "Contents/MacOS/DesktopNotes" >/dev/null || break
+    sleep 0.5
+done
+
+rm -rf "$INSTALL_APP"
+ditto --norsrc --noextattr --noqtn "$STAGE/简光.便签.app" "$INSTALL_APP"
+xattr -cr "$INSTALL_APP"
+codesign --verify --deep --strict "$INSTALL_APP"
+rm -rf "$APP"
+
+LSREG="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
+TS="$(date +%s)"
+mdfind "kMDItemCFBundleIdentifier == 'com.lumofyi.lumo-notes' || kMDItemCFBundleIdentifier == 'local.desktopnotes' || kMDItemFSName == 'Lumo Notes.app' || kMDItemFSName == '简光.便签.app'" 2>/dev/null | while IFS= read -r p; do
+    case "$p" in
+        "$INSTALL_APP"|"$INSTALL_APP"/*|*/.Trash/*|"") continue ;;
+    esac
+    if [ -e "$p" ]; then
+        mv "$p" "$HOME/.Trash/old-${TS}-$(basename "$p")" && echo "旧副本已移至废纸篓: $p" || echo "警告：无法移动旧副本: $p" >&2
+    fi
+done
+
+[ -x "$LSREG" ] && "$LSREG" -f "$INSTALL_APP" 2>/dev/null || true
+open "$INSTALL_APP"
+echo "✅ 已安装并启动唯一最新版: $INSTALL_APP"
