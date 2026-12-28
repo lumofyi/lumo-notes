@@ -173,6 +173,116 @@ final class NoteViewModel: ObservableObject {
     }
 }
 
+// MARK: - 屏幕边界与多屏防越界约束
+
+struct ScreenBounds: Equatable {
+    let frame: NSRect
+    let visibleFrame: NSRect
+}
+
+enum NoteWindowLayout {
+    static let minSize = NSSize(width: 180, height: 130)
+
+    static func currentScreens() -> [ScreenBounds] {
+        NSScreen.screens.map { ScreenBounds(frame: $0.frame, visibleFrame: $0.visibleFrame) }
+    }
+
+    /// 选择目标屏幕：优先包含 preferredPoint 的屏幕；其次与 rect 相交面积最大的屏幕；
+    /// 若完全不相交（如已拔掉外接屏），选中心距离最近的屏幕。
+    static func targetScreen(
+        for rect: NSRect,
+        screens: [ScreenBounds],
+        preferredPoint: NSPoint? = nil
+    ) -> ScreenBounds? {
+        guard !screens.isEmpty else { return nil }
+        if let pt = preferredPoint, let hit = screens.first(where: { $0.frame.contains(pt) }) {
+            return hit
+        }
+        var bestArea: CGFloat = 0
+        var bestScreen: ScreenBounds?
+        for screen in screens {
+            let inter = rect.intersection(screen.frame)
+            if !inter.isNull && !inter.isEmpty {
+                let area = inter.width * inter.height
+                if area > bestArea {
+                    bestArea = area
+                    bestScreen = screen
+                }
+            }
+        }
+        if let bestScreen { return bestScreen }
+        let center = NSPoint(x: rect.midX, y: rect.midY)
+        return screens.min { a, b in
+            let da = hypot(a.frame.midX - center.x, a.frame.midY - center.y)
+            let db = hypot(b.frame.midX - center.x, b.frame.midY - center.y)
+            return da < db
+        }
+    }
+
+    /// 完整安全钳位（用于启动恢复、松手落位、高度自适应、屏幕参数变更）：
+    /// - 宽高不超过目标屏 visibleFrame（下限 180×130，且不超过可见区本身）；
+    /// - 保证底边 >= vis.minY 且顶边 <= vis.maxY（超高时优先保证顶边可见）；
+    /// - 若原本顶边越界（rect.maxY > vis.maxY）且提供了 topMarginOnClamp（如 16），
+    ///   拉回到菜单栏下方留出呼吸边距，避免紧贴死菜单栏；
+    /// - 水平方向钳位到 [vis.minX, vis.maxX - w]。
+    static func clampedFrame(
+        _ rect: NSRect,
+        screens: [ScreenBounds],
+        preferredPoint: NSPoint? = nil,
+        topMarginOnClamp: CGFloat = 0
+    ) -> NSRect {
+        guard let target = targetScreen(for: rect, screens: screens, preferredPoint: preferredPoint) else {
+            return rect
+        }
+        let vis = target.visibleFrame
+        let minW = min(minSize.width, vis.width)
+        let minH = min(minSize.height, vis.height)
+        let w = min(max(rect.width, minW), vis.width)
+        let h = min(max(rect.height, minH), vis.height)
+
+        var x = rect.origin.x
+        if x < vis.minX { x = vis.minX }
+        if x + w > vis.maxX { x = vis.maxX - w }
+
+        var y = rect.origin.y
+        let wasAboveTop = rect.maxY > vis.maxY
+        if y < vis.minY { y = vis.minY }
+        if y + h > vis.maxY {
+            let margin = wasAboveTop ? min(max(0, topMarginOnClamp), max(0, vis.height - h)) : 0
+            y = vis.maxY - h - margin
+        }
+        if y + h > vis.maxY { y = vis.maxY - h }
+        return NSRect(x: x, y: y, width: w, height: h)
+    }
+
+    /// 拖拽过程中的实时约束（双屏友好）：
+    /// - 水平方向允许跨相邻显示器自由拖拽，仅限制在所有屏幕 frame 总并集外包边界内；
+    /// - 垂直方向按鼠标所在屏幕（frame 包含 mouseLocation）的 visibleFrame 严格保护：
+    ///   y >= vis.minY 且 y <= vis.maxY - h，防止从高外接屏拖入矮主屏时顶边钻出屏幕上方。
+    static func clampedDragFrame(
+        _ rect: NSRect,
+        mouseLocation: NSPoint,
+        screens: [ScreenBounds]
+    ) -> NSRect {
+        guard let target = targetScreen(for: rect, screens: screens, preferredPoint: mouseLocation) else {
+            return rect
+        }
+        let union = screens.dropFirst().reduce(screens[0].frame) { $0.union($1.frame) }
+        let vis = target.visibleFrame
+        let w = min(max(rect.width, min(minSize.width, vis.width)), vis.width)
+        let h = min(max(rect.height, min(minSize.height, vis.height)), vis.height)
+
+        var x = rect.origin.x
+        if x < union.minX { x = union.minX }
+        if x + w > union.maxX { x = union.maxX - w }
+
+        var y = rect.origin.y
+        if y < vis.minY { y = vis.minY }
+        if y + h > vis.maxY { y = vis.maxY - h }
+        return NSRect(x: x, y: y, width: w, height: h)
+    }
+}
+
 // MARK: - 原生拖拽层(拖动窗口)
 
 extension Notification.Name {
@@ -206,7 +316,16 @@ struct WindowDragArea: NSViewRepresentable {
             let current = NSEvent.mouseLocation
             let dx = current.x - dragStartMouseScreenLocation.x
             let dy = current.y - dragStartMouseScreenLocation.y
-            window.setFrameOrigin(NSPoint(x: dragStartWindowOrigin.x + dx, y: dragStartWindowOrigin.y + dy))
+            let candidate = NSRect(
+                origin: NSPoint(x: dragStartWindowOrigin.x + dx, y: dragStartWindowOrigin.y + dy),
+                size: window.frame.size
+            )
+            let safe = NoteWindowLayout.clampedDragFrame(
+                candidate,
+                mouseLocation: current,
+                screens: NoteWindowLayout.currentScreens()
+            )
+            window.setFrameOrigin(safe.origin)
         }
 
         override func mouseUp(with event: NSEvent) {
@@ -589,7 +708,6 @@ struct NoteView: View {
             .preferredColorScheme(forcedColorScheme)
             .onHover { inside in
                 withAnimation(.easeOut(duration: 0.15)) { hovering = inside }
-                pushHeight()
             }
             .onReceive(timer) { now = $0 }
             .onAppear { installBackspaceMonitor() }
@@ -684,10 +802,13 @@ struct NoteView: View {
         )
     }
 
-    /// 期望窗口高度 = 清单内容 + 顶栏 + 边距
+    /// 固定顶栏高度，消除悬停时 10pt ↔ 28pt 跳动导致的窗口高度抖动与误触越界
+    private static let headerHeight: CGFloat = 26
+
+    /// 期望窗口高度 = 清单内容 + 顶栏 + 底部缓冲
     private func pushHeight() {
         guard model.note.isChecklist else { return }
-        model.onContentHeight?(contentHeight + (hovering ? 28 : 10) + 14)
+        model.onContentHeight?(contentHeight + Self.headerHeight + 4)
     }
 
     // MARK: 顶栏(悬停才显示按钮;整条区域可拖动窗口)
@@ -735,7 +856,7 @@ struct NoteView: View {
         .opacity(hovering ? 1 : 0)
         .allowsHitTesting(hovering)
         .padding(.horizontal, 14)
-        .frame(height: hovering ? 28 : 10) // 移开时收成细条,只留拖拽区
+        .frame(height: Self.headerHeight)
         .background(WindowDragArea())
     }
 
@@ -867,7 +988,7 @@ struct NoteView: View {
                     }
                 }
                 .padding(.horizontal, 10)
-                .padding(.top, 2)
+                .padding(.top, 0)
                 .padding(.bottom, 12)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(GeometryReader { geo in
@@ -1035,7 +1156,7 @@ struct NoteView: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 6)
-        .padding(.top, isFirst ? 4 : 10)
+        .padding(.top, isFirst ? 0 : 10)
         .padding(.bottom, 3)
         .contentShape(Rectangle())
         .onTapGesture {
@@ -1354,8 +1475,14 @@ final class NoteWindowController: NSWindowController, NSWindowDelegate {
     init(model: NoteViewModel) {
         self.model = model
         let note = model.note
+        let savedRect = NSRect(x: note.x, y: note.y, width: note.w, height: note.h)
+        let initialRect = NoteWindowLayout.clampedFrame(
+            savedRect,
+            screens: NoteWindowLayout.currentScreens(),
+            topMarginOnClamp: 16
+        )
         let window = NoteWindow(
-            contentRect: NSRect(x: note.x, y: note.y, width: note.w, height: note.h),
+            contentRect: initialRect,
             styleMask: [.borderless, .resizable],
             backing: .buffered,
             defer: false
@@ -1372,10 +1499,13 @@ final class NoteWindowController: NSWindowController, NSWindowDelegate {
         window.hasShadow = false
         // 不用"背景拖拽移动窗口"——它会抢走清单事项的拖拽手势;移动窗口走顶栏专用拖拽区
         window.isMovableByWindowBackground = false
-        window.minSize = NSSize(width: 180, height: 130)
+        window.minSize = NoteWindowLayout.minSize
         window.contentView = NSHostingView(rootView: NoteView(model: model, hostWindow: window))
         super.init(window: window)
         window.delegate = self
+        if initialRect != savedRect {
+            persistFrame()
+        }
         model.onContentHeight = { [weak self] h in self?.fitHeight(h) }
         // 拖窗口的时候 windowDidMove 每移动一点就会触发一次,之前每次都直接写 model.note.x/y,
         // 而这个属性是 @Published 的、写一下就会触发整个便签卡片重新渲染一遍——
@@ -1383,28 +1513,74 @@ final class NoteWindowController: NSWindowController, NSWindowDelegate {
         // 表现就是"拖一下就卡住"。改成拖拽过程中只记位置、不写进 model,松手那一刻再写一次。
         NotificationCenter.default.addObserver(self, selector: #selector(dragWillBegin), name: .windowDragWillBegin, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(dragDidEnd), name: .windowDragDidEnd, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(screensDidChange), name: NSApplication.didChangeScreenParametersNotification, object: nil)
     }
 
     private var isDraggingWindow = false
     @objc private func dragWillBegin() { isDraggingWindow = true }
     @objc private func dragDidEnd() {
         isDraggingWindow = false
-        persistFrame()
+        ensureOnScreen(persist: true, animate: true)
+    }
+    @objc private func screensDidChange() {
+        ensureOnScreen(persist: true, topMarginOnClamp: 16, animate: false)
     }
 
     required init?(coder: NSCoder) { fatalError() }
 
     deinit { NotificationCenter.default.removeObserver(self) }
 
-    /// 高度贴合内容,顶边保持不动(Cocoa 坐标原点在左下,需要同步挪 y)
+    /// 确保窗口落在屏幕可见区内，避免顶边钻入菜单栏或外接屏拔出后窗口丢失
+    func ensureOnScreen(persist: Bool = true, topMarginOnClamp: CGFloat = 0, animate: Bool = false) {
+        guard let window else { return }
+        let current = window.frame
+        let safe = NoteWindowLayout.clampedFrame(
+            current,
+            screens: NoteWindowLayout.currentScreens(),
+            topMarginOnClamp: topMarginOnClamp
+        )
+        let moved = abs(safe.origin.x - current.origin.x) > 0.5
+            || abs(safe.origin.y - current.origin.y) > 0.5
+            || abs(safe.width - current.width) > 0.5
+            || abs(safe.height - current.height) > 0.5
+        if moved {
+            window.setFrame(safe, display: true, animate: animate)
+        }
+        if persist {
+            persistFrame()
+        }
+    }
+
+    /// 供「归位所有便签」菜单使用：安全钳位后平滑移动到指定位置并落盘
+    func moveToFrame(_ frame: NSRect, persist: Bool = true) {
+        guard let window else { return }
+        let safe = NoteWindowLayout.clampedFrame(
+            frame,
+            screens: NoteWindowLayout.currentScreens(),
+            topMarginOnClamp: 16
+        )
+        window.setFrame(safe, display: true, animate: true)
+        if persist {
+            persistFrame()
+        }
+    }
+
+    /// 高度贴合内容,顶边保持不动(Cocoa 坐标原点在左下,需要同步挪 y),并严格约束在屏幕可见区内
     private func fitHeight(_ contentHeight: CGFloat) {
         guard autoFitHeight, let window, !window.inLiveResize else { return }
-        let target = min(max(contentHeight, 96), 680)
-        guard abs(window.frame.height - target) > 4 else { return }
+        let target = min(max(contentHeight, NoteWindowLayout.minSize.height), 680)
         var f = window.frame
-        f.origin.y += f.height - target
-        f.size.height = target
-        window.setFrame(f, display: true, animate: true)
+        if abs(f.height - target) > 4 {
+            f.origin.y += f.height - target
+            f.size.height = target
+        }
+        let clamped = NoteWindowLayout.clampedFrame(f, screens: NoteWindowLayout.currentScreens())
+        let changed = abs(clamped.origin.x - window.frame.origin.x) > 0.5
+            || abs(clamped.origin.y - window.frame.origin.y) > 0.5
+            || abs(clamped.height - window.frame.height) > 0.5
+        guard changed else { return }
+        window.setFrame(clamped, display: true, animate: false)
+        persistFrame()
     }
 
     private func persistFrame() {
@@ -1422,6 +1598,6 @@ final class NoteWindowController: NSWindowController, NSWindowDelegate {
 
     func windowDidEndLiveResize(_ notification: Notification) {
         autoFitHeight = false // 用户手动调整过,尊重手动高度
-        persistFrame()
+        ensureOnScreen(persist: true)
     }
 }

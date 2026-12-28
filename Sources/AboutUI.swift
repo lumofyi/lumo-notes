@@ -101,6 +101,11 @@ final class AboutWindowController: NSWindowController {
 // MARK: - 更新日志
 
 private let changelogText = """
+1.2.5（修复便签顶部超出屏幕与多屏防越界）
+• 修复不等高双屏拖动、高度自适应或分辨率切换后便签顶边超出屏幕上方、顶部内容与拖拽栏消失的严重问题
+• 新增屏幕可见区约束（启动恢复、拖拽、松手落位、高度自适应与外接屏插拔全程防越界），跨屏拖动平滑不卡接缝
+• 固定 26pt 稳态顶栏消除悬停高度跳动抖动，并在「创建」菜单与 Dock 右键菜单新增「归位所有便签」快捷入口
+
 1.2.4（Apple 官方公证）
 • 官方发行版 .app 与 .dmg 均通过 Apple Notary 公证并完成票据装订（staple），首次下载直接双击即可打开，免除 Gatekeeper 拦截弹窗
 • release.sh 自动探测本机钥匙串公证凭据，并在公证失败时自动拉取详细诊断日志（CI 或 LUMO_SKIP_NOTARY=1 自动跳过）

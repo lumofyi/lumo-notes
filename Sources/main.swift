@@ -144,6 +144,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         createMenu.items.last?.target = self
         createMenu.addItem(withTitle: "隐藏所有便签", action: #selector(toggleHideAllClicked), keyEquivalent: "")
         createMenu.items.last?.target = self
+        createMenu.addItem(withTitle: "归位所有便签", action: #selector(recenterAllNotesClicked), keyEquivalent: "")
+        createMenu.items.last?.target = self
         createMenu.addItem(NSMenuItem.separator())
         createMenu.addItem(withTitle: "项目管理", action: #selector(showProjectsClicked), keyEquivalent: "p")
         createMenu.items.last?.target = self
@@ -206,6 +208,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(NSMenuItem.separator())
         menu.addItem(withTitle: allNotesHidden ? "显示所有便签" : "隐藏所有便签",
                      action: #selector(toggleHideAllClicked), keyEquivalent: "")
+        menu.addItem(withTitle: "归位所有便签", action: #selector(recenterAllNotesClicked), keyEquivalent: "")
         for item in menu.items { item.target = self }
         return menu
     }
@@ -265,6 +268,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
     }
+    @objc private func recenterAllNotesClicked() {
+        if allNotesHidden {
+            allNotesHidden = false
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        guard let vis = (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame else { return }
+        let ordered = controllers.values.sorted { a, b in
+            a.model.note.id.uuidString < b.model.note.id.uuidString
+        }
+        for (idx, controller) in ordered.enumerated() {
+            let size = controller.window?.frame.size ?? NSSize(width: controller.model.note.w, height: controller.model.note.h)
+            let x = vis.minX + 60 + CGFloat(idx % 8) * 36
+            let y = vis.maxY - 32 - size.height - CGFloat(idx % 8) * 28
+            controller.moveToFrame(NSRect(origin: NSPoint(x: x, y: y), size: size), persist: true)
+            controller.window?.orderFront(nil)
+        }
+    }
+
     @objc private func showAboutClicked() {
         if aboutController == nil {
             aboutController = AboutWindowController()

@@ -256,5 +256,60 @@ do {
     try? fm.removeItem(at: root)
 }
 
+print("=== 9. 窗口屏幕边界约束与多屏防越界 ===")
+do {
+    let mainScreen = ScreenBounds(
+        frame: NSRect(x: 0, y: 0, width: 1728, height: 1117),
+        visibleFrame: NSRect(x: 0, y: 46, width: 1728, height: 1038)
+    )
+    let leftTallScreen = ScreenBounds(
+        frame: NSRect(x: -1920, y: 433, width: 1920, height: 1080),
+        visibleFrame: NSRect(x: -1920, y: 433, width: 1920, height: 1080)
+    )
+
+    // 真实故障复现：双屏下保存的 y=993, h=434（顶边 1427 超出主屏菜单栏 1084）
+    let broken = NSRect(x: 402, y: 993, width: 336, height: 434)
+    let fixed = NoteWindowLayout.clampedFrame(broken, screens: [mainScreen, leftTallScreen], topMarginOnClamp: 16)
+    expect(fixed.maxY == 1068 && fixed.origin.y == 634 && fixed.origin.x == 402,
+           "双屏下越界窗口 (402,993,336,434) 自动拉回主屏菜单栏下方 16pt")
+
+    // 单屏下同理
+    let fixedSingle = NoteWindowLayout.clampedFrame(broken, screens: [mainScreen], topMarginOnClamp: 16)
+    expect(fixedSingle.maxY <= mainScreen.visibleFrame.maxY && fixedSingle.origin.y == 634,
+           "单屏下越界窗口顶边不超过 visibleFrame.maxY")
+
+    // 拔掉外接屏后孤立坐标自动拉回主屏可见区
+    let orphan = NSRect(x: -1200, y: 900, width: 336, height: 434)
+    let recovered = NoteWindowLayout.clampedFrame(orphan, screens: [mainScreen], topMarginOnClamp: 16)
+    expect(recovered.minX >= mainScreen.visibleFrame.minX
+           && recovered.maxX <= mainScreen.visibleFrame.maxX
+           && recovered.maxY <= mainScreen.visibleFrame.maxY
+           && recovered.minY >= mainScreen.visibleFrame.minY,
+           "拔掉外接屏后孤立坐标自动拉回主屏可见区")
+
+    // 双屏不等高拖拽：鼠标进入矮主屏时顶边立即限制在主屏菜单栏下方，且水平允许平滑跨屏
+    let crossDrag = NSRect(x: -120, y: 1020, width: 336, height: 434)
+    let dragSafe = NoteWindowLayout.clampedDragFrame(
+        crossDrag,
+        mouseLocation: NSPoint(x: 40, y: 1060),
+        screens: [mainScreen, leftTallScreen]
+    )
+    expect(dragSafe.maxY <= mainScreen.visibleFrame.maxY && dragSafe.origin.x == -120,
+           "不等高双屏拖入主屏时顶边平滑限制不钻出屏幕，且水平允许跨屏")
+
+    // 超高窗口钳位时缩小高度并优先确保顶边可见
+    let tooTall = NSRect(x: 200, y: 900, width: 336, height: 1400)
+    let tallFixed = NoteWindowLayout.clampedFrame(tooTall, screens: [mainScreen], topMarginOnClamp: 16)
+    expect(tallFixed.height == mainScreen.visibleFrame.height
+           && tallFixed.maxY == mainScreen.visibleFrame.maxY
+           && tallFixed.minY == mainScreen.visibleFrame.minY,
+           "超高窗口钳位至屏幕可见高度并优先保证顶边可见")
+
+    // 合法屏幕内坐标保持纹丝不动
+    let valid = NSRect(x: 402, y: 500, width: 336, height: 434)
+    let unchanged = NoteWindowLayout.clampedFrame(valid, screens: [mainScreen, leftTallScreen], topMarginOnClamp: 16)
+    expect(unchanged == valid, "原本合法的屏幕内窗口坐标经 clampedFrame 保持不变")
+}
+
 print("\n测试汇总: \(passed) 通过, \(failed) 失败")
 if failed > 0 { exit(1) }
