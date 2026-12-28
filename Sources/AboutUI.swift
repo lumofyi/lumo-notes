@@ -101,6 +101,12 @@ final class AboutWindowController: NSWindowController {
 // MARK: - 更新日志
 
 private let changelogText = """
+1.2.3（玻璃视觉与排版精修）
+• 根治 macOS 26/27 透明圆角便签外圈 1px 纯黑硬框（关闭窗口系统黑边阴影，改用 0.5pt 柔和内高光细线）
+• 移除全局文字黑晕重影，改用极轻柔微投影，恢复文字与勾选圆圈的锐利清晰度
+• 重构三列垂直对齐排版网格（12pt 箭头/拖动手柄槽位、16pt 项目色点/勾选圆圈槽位、左右对称 16pt 留白）
+• 优化项目色点描边对比度、悬停行微亮高亮与底部「已完成」折叠栏分隔及点击交互
+
 1.2.2（正式开发者签名）
 • 启用 Apple Developer ID 正式签名、Hardened Runtime（强化运行时）与苹果可信时间戳
 • 自动更新增加开发者签名 TeamIdentifier 一致性校验，防止跨签名降级或篡改替换

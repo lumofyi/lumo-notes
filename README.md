@@ -20,7 +20,7 @@
 
   | 平台 | 一键下载 | 说明 |
   | --- | --- | --- |
-  | **macOS（Apple Silicon + Intel 通用）** | [下载 简光.便签 DMG](https://github.com/lumofyi/lumo-notes/releases/download/v1.2.2/Lumo-Notes-1.2.2-macOS-universal.dmg) | 拖入「应用程序」即可使用，同时支持 M1–M5 与 Intel Mac |
+  | **macOS（Apple Silicon + Intel 通用）** | [下载 简光.便签 DMG](https://github.com/lumofyi/lumo-notes/releases/download/v1.2.3/Lumo-Notes-1.2.3-macOS-universal.dmg) | 拖入「应用程序」即可使用，同时支持 M1–M5 与 Intel Mac |
   | **ZIP 更新包** | [查看最新 Release](https://github.com/lumofyi/lumo-notes/releases/latest) | 供应用内静默更新与手动解压使用 |
 
   > **Homebrew Cask**：仓库已提供 [packaging/homebrew/lumo-notes.rb](./packaging/homebrew/lumo-notes.rb)。

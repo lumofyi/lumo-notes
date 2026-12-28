@@ -274,11 +274,11 @@ final class RefreshingGlassContainer: NSView {
         if #available(macOS 26.0, *) {
             let g = NSGlassEffectView()
             g.cornerRadius = 16
-            // .regular 本身就比较"磨砂发灰",整块看起来是实心色块而不是透明玻璃;
-            // 换成 .clear(苹果专门给控制中心这类"要透出桌面"的场景用的样式)+ 更低的 tint,
-            // 让玻璃内部真正透,边框只留一条很淡的细线去提示轮廓,不画一圈显眼的白边。
+            // 配合 window.hasShadow = false 彻底消除 borderless 窗口的 1px 纯黑外环；
+            // 使用 .darkAqua + 极轻暗 Tint 让玻璃既通透又保障白字清晰可读。
+            g.appearance = NSAppearance(named: .darkAqua)
             g.style = .clear
-            g.tintColor = NSColor(white: 0.5, alpha: 0.05)
+            g.tintColor = NSColor(white: 0.05, alpha: 0.16)
             child = g
         } else {
             child = makeLegacyGlassView()
@@ -350,10 +350,9 @@ struct NoteSkinBackground: View {
                 SkinGlassOverlay().opacity(0.4)
             } else {
                 GlassBackground()
-                // 经典玻璃透出真实桌面壁纸,壁纸内容花、对比度忽高忽低时文字会很难看清
-                // (纯靠系统玻璃材质自己的那点亮度不够兜底可读性)。加一层很淡的均匀黑色
-                // 遮罩,把壁纸整体压暗一点,给文字留出稳定的对比度,同时还能看出玻璃透色。
-                Color.black.opacity(0.14)
+                // 极柔的对比度托底，搭配 macOS 26+ 原生 NSGlassEffectView 微暗 tint 保障文字清晰，
+                // 同时在 macOS 13–25 的 NSVisualEffectView 兜底上保持稳定可读。
+                Color.black.opacity(0.06)
             }
         }
     }
@@ -625,16 +624,22 @@ struct NoteView: View {
     /// 试过苹果最新的 `.glassEffect()` SwiftUI API,视觉效果更好,但它的亮度跟真实的窗口/App
     /// 激活状态绑定,便签常驻桌面层、很少真的是"当前活跃窗口",导致玻璃几乎一直是暗的——不
     /// 适合这种常驻小组件的场景,所以退回更可靠的 NSVisualEffectView 方案(见 GlassBackground 注释)。
+    private var usesNativeLiquidGlass: Bool {
+        #if compiler(>=6.2)
+        if #available(macOS 26.0, *) { return true }
+        #endif
+        return false
+    }
+
+    private var classicTextShadowColor: Color {
+        skin.preset == .classic ? Color.black.opacity(0.28) : .clear
+    }
+
     @ViewBuilder
     private var card: some View {
         let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
         VStack(spacing: 0) {
             header
-            // 经典玻璃之前靠整体压暗桌面壁纸来保证文字清晰,压得太黑、玻璃本身的透色感就弱了。
-            // 换个思路:黑色遮罩减淡,改成给文字本身加一圈黑色阴影描边(就是字幕常用的那种描边),
-            // 这样不管背景多花多亮,字的轮廓都有对比度兜底,玻璃就能留得更透更亮一点。
-            // 注意:.compositingGroup() 只能包content,不能连 header 一起包——
-            // 包了 header 会让顶栏里 WindowDragArea 的拖拽失效(踩过坑,拖不动便签窗口了)。
             Group {
                 if model.note.isChecklist {
                     checklist
@@ -642,79 +647,59 @@ struct NoteView: View {
                     editor
                 }
             }
-            .compositingGroup()
-            .shadow(color: skin.preset == .classic ? Color.black.opacity(0.65) : .clear, radius: 1.4, x: 0, y: 0)
         }
         .background(
             ZStack {
                 NoteSkinBackground()
-                // 经典玻璃要跟苹果 Now Playing 那种 HUD 一样透出饱和的桌面颜色,
-                // 额外叠加的白色高光渐变会把颜色糊成一片发白,所以只在纸张/自定义图片皮肤上加。
                 if skin.preset != .classic {
                     LinearGradient(
                         colors: [Color.white.opacity(0.1), Color.white.opacity(0.0)],
                         startPoint: .topLeading, endPoint: .bottomTrailing
                     )
                     LinearGradient(
-                        colors: [Color.white.opacity(0.35), Color.white.opacity(0.0)],
+                        colors: [Color.white.opacity(0.28), Color.white.opacity(0.0)],
                         startPoint: .top, endPoint: .init(x: 0.5, y: 0.22)
                     )
-                } else {
-                    // 参考苹果 Now Playing 玻璃 HUD:左上角有一块方向性的高光,不是整条铺开的白边,
-                    // 这样玻璃本身该透的颜色还是透出来,只在光源角落聚一点亮。
+                } else if !usesNativeLiquidGlass {
                     RadialGradient(
-                        colors: [Color.white.opacity(0.15), Color.white.opacity(0.0)],
+                        colors: [Color.white.opacity(0.12), Color.white.opacity(0.0)],
                         center: .topLeading, startRadius: 0, endRadius: 160
                     )
-                    // 试过在中间加一条斜向反光(先是宽柔光带、又试过窄高光线),
-                    // 两版用户实测下来都觉得比没有更丑,反而破坏了"晶莹剔透"的感觉——
-                    // 中间保持纯净透明,不额外加反光,已经是目前验证下来最好看的状态了。
                 }
             }
         )
-                .clipShape(shape)
-                .overlay(shape.strokeBorder(Color.black.opacity(0.08), lineWidth: 1).padding(0.5))
-                .overlay(
-                    // 对照苹果控制中心截图调整过:真实玻璃的边缘感主要靠折射本身的畸变,
-                    // 不是描一条显眼的白边——之前加粗+发光反而变成"四周贴了圈白色",
-                    // 改回一条很淡的细线,让玻璃边界更像"光线转折"而不是"画了个框"。
-                    Group {
-                        if skin.preset == .classic {
-                            shape.strokeBorder(
-                                LinearGradient(
-                                    colors: [Color.white.opacity(0.45), Color.white.opacity(0.05)],
-                                    startPoint: .top, endPoint: .bottom
-                                ),
-                                lineWidth: 0.75
-                            )
-                        } else {
-                            shape.strokeBorder(
-                                LinearGradient(
-                                    colors: [Color.white.opacity(0.85), Color.white.opacity(0.1)],
-                                    startPoint: .top, endPoint: .bottom
-                                ),
-                                lineWidth: 1
-                            )
-                        }
-                    }
-                )
+        .clipShape(shape)
+        .overlay(
+            // 仅用一条极克制的 0.5pt 渐变内高光细线勾勒玻璃轮廓，无任何黑边。
+            shape.strokeBorder(
+                LinearGradient(
+                    colors: [
+                        Color.white.opacity(skin.preset == .classic ? 0.28 : 0.36),
+                        Color.white.opacity(skin.preset == .classic ? 0.08 : 0.08)
+                    ],
+                    startPoint: .top, endPoint: .bottom
+                ),
+                lineWidth: 0.5
+            )
+        )
     }
 
     /// 期望窗口高度 = 清单内容 + 顶栏 + 边距
     private func pushHeight() {
         guard model.note.isChecklist else { return }
-        model.onContentHeight?(contentHeight + (hovering ? 26 : 8) + 18)
+        model.onContentHeight?(contentHeight + (hovering ? 28 : 10) + 14)
     }
 
     // MARK: 顶栏(悬停才显示按钮;整条区域可拖动窗口)
 
     private var header: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
             if model.note.isChecklist {
                 Button(action: { showingAddPicker = true }) {
                     Image(systemName: "plus.circle")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(.secondary)
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundColor(.primary.opacity(0.72))
+                        .frame(width: 20, height: 20)
                 }
                 .buttonStyle(.plain)
                 .help("添加事项")
@@ -731,24 +716,26 @@ struct NoteView: View {
             // 低频操作:纯 icon + 悬停短提示;新建便签在菜单栏/程序坞里(⌘N)
             Button(action: { model.toggleChecklist() }) {
                 Image(systemName: model.note.isChecklist ? "text.alignleft" : "checklist")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundColor(.secondary)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundColor(.primary.opacity(0.72))
+                    .frame(width: 20, height: 20)
             }
             .buttonStyle(.plain)
             .help("切换模式")
 
             Button(action: { model.onDelete?() }) {
                 Image(systemName: "trash")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundColor(.secondary)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundColor(.primary.opacity(0.72))
+                    .frame(width: 20, height: 20)
             }
             .buttonStyle(.plain)
             .help("删除便签")
         }
         .opacity(hovering ? 1 : 0)
         .allowsHitTesting(hovering)
-        .padding(.horizontal, 12)
-        .frame(height: hovering ? 26 : 8) // 移开时收成细条,只留拖拽区
+        .padding(.horizontal, 14)
+        .frame(height: hovering ? 28 : 10) // 移开时收成细条,只留拖拽区
         .background(WindowDragArea())
     }
 
@@ -818,10 +805,11 @@ struct NoteView: View {
     private var checklist: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(visibleGroups) { group in
-                        if let project = ProjectStore.shared.project(group.projectId) {
-                            projectHeaderRow(project)
+                VStack(alignment: .leading, spacing: 2) {
+                    let groups = visibleGroups
+                    ForEach(Array(groups.enumerated()), id: \.element.id) { idx, group in
+                        if let project = projectStore.project(group.projectId) {
+                            projectHeaderRow(project, isFirst: idx == 0)
                         }
                         if group.projectId == nil || !collapsedProjectIds.contains(group.projectId!) {
                             ForEach(group.items) { item in
@@ -831,31 +819,45 @@ struct NoteView: View {
                     }
 
                     if completedCount > 0 {
+                        Rectangle()
+                            .fill(Color.primary.opacity(0.10))
+                            .frame(height: 0.5)
+                            .padding(.horizontal, 6)
+                            .padding(.top, 8)
+                            .padding(.bottom, 2)
+                            .opacity(hovering || showCompleted ? 1 : 0.6)
+
                         Button(action: {
                             withAnimation(.easeInOut(duration: 0.2)) { showCompleted.toggle() }
                         }) {
-                            HStack(spacing: 4) {
+                            HStack(spacing: 6) {
                                 Image(systemName: showCompleted ? "chevron.down" : "chevron.right")
-                                    .font(.system(size: 8, weight: .semibold))
+                                    .font(.system(size: 9, weight: .semibold))
+                                    .frame(width: 12)
                                 Text("已完成 \(completedCount)")
-                                    .font(.system(size: 11))
+                                    .font(.system(size: 11.5, weight: .medium))
+                                    .monospacedDigit()
+                                Spacer(minLength: 0)
                             }
-                            .foregroundColor(.secondary)
+                            .foregroundColor(.primary.opacity(0.62))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 4)
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .opacity(hovering || showCompleted ? 1 : 0)
-                        .allowsHitTesting(hovering)
-                        .padding(.top, 8)
-                        .help(showCompleted ? "收起" : "已完成")
+                        .opacity(hovering || showCompleted ? 1 : 0.85)
+                        .allowsHitTesting(true)
+                        .help(showCompleted ? "收起已完成" : "展开已完成")
 
                         if showCompleted {
                             ForEach(completedItemsGrouped) { group in
                                 if let label = group.label {
                                     Text(label)
-                                        .font(.system(size: 10, weight: .semibold))
-                                        .foregroundColor(.secondary.opacity(0.55))
-                                        .padding(.leading, 14)
-                                        .padding(.top, 4)
+                                        .font(.system(size: 10.5, weight: .semibold))
+                                        .foregroundColor(.primary.opacity(0.45))
+                                        .padding(.leading, 24)
+                                        .padding(.top, 5)
+                                        .padding(.bottom, 1)
                                 }
                                 ForEach(group.items) { item in
                                     completedRow(item)
@@ -864,10 +866,9 @@ struct NoteView: View {
                         }
                     }
                 }
-                // 左边留够勾选框/拖动手柄的位置就行,右边多留一点,不然标签贴着窗口圆角边缘显得很挤
-                .padding(.leading, 6)
-                .padding(.trailing, 16)
-                .padding(.bottom, 8)
+                .padding(.horizontal, 10)
+                .padding(.top, 2)
+                .padding(.bottom, 12)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(GeometryReader { geo in
                     Color.clear.preference(key: ContentHeightKey.self, value: geo.size.height)
@@ -917,13 +918,16 @@ struct NoteView: View {
         return result
     }
 
-    /// 已完成事项行:沉在最下面,展示完成日期(精确到天)
+    /// 已完成事项行:沉在最下面,展示完成日期(精确到天),与未完成事项左槽严格对齐
     private func completedRow(_ item: ChecklistItem) -> some View {
         HStack(spacing: 6) {
+            Color.clear.frame(width: 12, height: 1)
+
             Button(action: { model.toggleDone(item.id) }) {
                 Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 13))
-                    .foregroundColor(Color(red: 0.2, green: 0.7, blue: 0.35).opacity(0.7))
+                    .font(.system(size: 13.5))
+                    .foregroundColor(Color(red: 0.22, green: 0.76, blue: 0.42).opacity(0.78))
+                    .frame(width: 16, height: 16)
             }
             .buttonStyle(.plain)
             .help("取消完成")
@@ -931,7 +935,7 @@ struct NoteView: View {
             Text(item.text.isEmpty ? "(未命名)" : item.text)
                 .font(.system(size: 13))
                 .strikethrough()
-                .foregroundColor(.secondary)
+                .foregroundColor(.primary.opacity(0.52))
                 .lineLimit(1)
 
             Spacer(minLength: 4)
@@ -939,8 +943,9 @@ struct NoteView: View {
             if hoveredRowId == item.id, let url = firstLink(in: item.text) {
                 Button(action: { openLink(url) }) {
                     Image(systemName: "link")
-                        .font(.system(size: 10))
+                        .font(.system(size: 11, weight: .medium))
                         .foregroundColor(.accentColor)
+                        .frame(width: 18, height: 18)
                 }
                 .buttonStyle(.plain)
                 .help("在默认浏览器打开:\(url.absoluteString)")
@@ -948,22 +953,28 @@ struct NoteView: View {
 
             if let date = history.lastCompletedAt(item.id) {
                 Text(DateHelper.shortDate(date))
-                    .font(.system(size: 10))
-                    .foregroundColor(.secondary.opacity(0.8))
+                    .font(.system(size: 10.5))
+                    .monospacedDigit()
+                    .foregroundColor(.primary.opacity(0.48))
             }
 
             if hoveredRowId == item.id {
                 Button(action: { model.removeItem(item.id) }) {
                     Image(systemName: "xmark")
-                        .font(.system(size: 8, weight: .bold))
-                        .foregroundColor(.secondary.opacity(0.6))
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundColor(.primary.opacity(0.55))
+                        .frame(width: 18, height: 18)
                 }
                 .buttonStyle(.plain)
                 .help("删除")
             }
         }
-        .padding(.vertical, 3)
-        .padding(.leading, 14)
+        .padding(.vertical, 3.5)
+        .padding(.horizontal, 6)
+        .background(
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .fill(hoveredRowId == item.id ? Color.primary.opacity(0.06) : .clear)
+        )
         .contentShape(Rectangle())
         .onHover { inside in
             if inside { hoveredRowId = item.id }
@@ -977,16 +988,14 @@ struct NoteView: View {
         return (items.filter { $0.done }.count, items.count)
     }
 
-    /// 拖动手柄:之前悬停才插入这个图标,导致它一出现就把后面的勾选框/文字全部挤右移一截
-    /// (悬停时整行像"缩"了一下)。改成始终占位、只是用透明度切换显示/隐藏,行内其余元素
-    /// 的位置就不会再跟着鼠标悬停跳动。
+    /// 拖动手柄:始终占 12pt 宽度(与上方分组箭头严格同宽对齐),悬停时用透明度渐显避免文字跳动。
     @ViewBuilder
     private func dragHandle(_ id: UUID) -> some View {
         let visible = hoveredRowId == id
         Image(systemName: "line.3.horizontal")
-            .font(.system(size: 8))
-            .foregroundColor(.secondary.opacity(0.55))
-            .frame(width: 7, height: 10)
+            .font(.system(size: 9, weight: .medium))
+            .foregroundColor(.primary.opacity(0.42))
+            .frame(width: 12, height: 16)
             .opacity(visible ? 1 : 0)
             .allowsHitTesting(visible)
             .onDrag {
@@ -996,33 +1005,38 @@ struct NoteView: View {
             .help("拖动排序")
     }
 
-    /// 项目标题行:由全局项目派生,不是存储的事项,不能改名/删除(改名/删除去"项目管理");
-    /// 点标题可以折叠/展开这个分组,方便先收起不相关的项目、聚焦当前要看的
+    /// 项目标题行:左槽箭头(12pt) + 项目色点(带柔和高光细边,彩色壁纸上清晰立体) + 标题 + 等宽进度计数
     @ViewBuilder
-    private func projectHeaderRow(_ project: Project) -> some View {
+    private func projectHeaderRow(_ project: Project, isFirst: Bool = false) -> some View {
         let stats = projectStats(project.id)
         let collapsed = collapsedProjectIds.contains(project.id)
         HStack(spacing: 6) {
             Image(systemName: "chevron.right")
                 .font(.system(size: 9, weight: .semibold))
-                .foregroundColor(.secondary.opacity(0.7))
+                .foregroundColor(.primary.opacity(0.62))
                 .rotationEffect(.degrees(collapsed ? 0 : 90))
-                .frame(width: 10)
+                .frame(width: 12, height: 16)
             Circle()
                 .fill(ProjectPalette.color(project.colorIndex))
+                .overlay(Circle().strokeBorder(Color.white.opacity(0.45), lineWidth: 0.5))
+                .shadow(color: Color.black.opacity(0.18), radius: 1, y: 0.5)
                 .frame(width: 8, height: 8)
+                .frame(width: 16, height: 16)
             Text(project.name.isEmpty ? "未命名项目" : project.name)
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundColor(.primary)
+                .foregroundColor(.primary.opacity(0.95))
+                .shadow(color: classicTextShadowColor, radius: 0.6, x: 0, y: 0.5)
             if stats.total > 0 {
                 Text("\(stats.done)/\(stats.total)")
-                    .font(.system(size: 10))
-                    .foregroundColor(.secondary)
+                    .font(.system(size: 10.5, weight: .medium))
+                    .monospacedDigit()
+                    .foregroundColor(.primary.opacity(0.55))
             }
             Spacer(minLength: 0)
         }
-        .padding(.top, 10)
-        .padding(.bottom, 4)
+        .padding(.horizontal, 6)
+        .padding(.top, isFirst ? 4 : 10)
+        .padding(.bottom, 3)
         .contentShape(Rectangle())
         .onTapGesture {
             withAnimation(.easeInOut(duration: 0.15)) {
@@ -1037,36 +1051,31 @@ struct NoteView: View {
     @ViewBuilder
     private func checklistRow(_ item: Binding<ChecklistItem>) -> some View {
         let itemValue = item.wrappedValue
-        let indented = itemValue.projectId != nil
-        // 备注有内容就一直显示(不会因为鼠标移开就"消失",容易让人以为写的东西没保存);
-        // 没内容时默认收着,点笔记图标才临时展开一个空输入框
         let noteVisible = !itemValue.note.isEmpty || noteExpandedIds.contains(itemValue.id)
+        let isHovered = hoveredRowId == itemValue.id
 
         VStack(alignment: .leading, spacing: 4) {
-        HStack(alignment: .top, spacing: 4) {
+        HStack(alignment: .center, spacing: 6) {
             dragHandle(itemValue.id)
-                .padding(.top, 4)
 
             Button(action: { toggleDoneWithDelay(itemValue) }) {
                 Image(systemName: itemValue.done ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 14))
-                    .foregroundColor(itemValue.done ? Color(red: 0.2, green: 0.7, blue: 0.35)
-                                                    : .secondary)
+                    .font(.system(size: 13.5, weight: .regular))
+                    .foregroundColor(itemValue.done ? Color(red: 0.22, green: 0.76, blue: 0.42)
+                                                    : .primary.opacity(0.62))
+                    .frame(width: 16, height: 16)
             }
             .buttonStyle(.plain)
-            .padding(.top, 2)
 
-            // 单行显示,超出的部分用省略号截断,不再自动换行撑高行高;
-            // 想看完整内容悬停即可,真要改长文字时光标仍能在输入框里左右移动看到全文。
-            // .help 直接挂在 TextField 上在 macOS SwiftUI 里经常不触发(输入框自己的事件处理会
-            // 把悬停"吃掉"),所以改成挂在一个不拦截点击的透明背景上,tooltip 的判定区域还是同一块。
+            // 单行显示,超出的部分用省略号截断,悬停可看全文
             TextField("事项…", text: item.text)
                 .textFieldStyle(.plain)
-                .font(.system(size: 14))
+                .font(.system(size: 13.5))
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .strikethrough(itemValue.done)
                 .foregroundColor(textColor(itemValue))
+                .shadow(color: classicTextShadowColor, radius: 0.6, x: 0, y: 0.5)
                 .focused($focusedItem, equals: itemValue.id)
                 .onSubmit {
                     model.syncTitleIfNeeded(itemValue.id)
@@ -1080,40 +1089,33 @@ struct NoteView: View {
                 )
 
             // 事项里带链接时,悬停显示一个可点击的小图标,用默认浏览器打开
-            // (文字本身还是可编辑的 TextField,没法让链接部分单独可点,所以放一个独立按钮)
-            if hoveredRowId == itemValue.id, let url = firstLink(in: itemValue.text) {
+            if isHovered, let url = firstLink(in: itemValue.text) {
                 Button(action: { openLink(url) }) {
                     Image(systemName: "link")
-                        .font(.system(size: 11))
+                        .font(.system(size: 11, weight: .medium))
                         .foregroundColor(.accentColor)
-                        .frame(width: 16, height: 16)
+                        .frame(width: 18, height: 18)
                 }
                 .buttonStyle(.plain)
-                .padding(.top, 2)
                 .help("在默认浏览器打开:\(url.absoluteString)")
             }
 
-            // 优先级(P0 红 / P1 橙 / P2 普通,直接体现在文字颜色上)
-            // 悬停本行时才进入布局,平时把宽度全部留给文字;跟日历/删除用同一种控件,避免错位
-            // 这个标签挤在一起容易让清单看起来很乱,默认关闭,去设置里按需打开(RowBadgePrefs)
-            if badgePrefs.showPriority, hoveredRowId == itemValue.id {
+            if badgePrefs.showPriority, isHovered {
                 Button(action: { priorityPickerItemId = itemValue.id }) {
                     Image(systemName: itemValue.priority < 2 ? "flag.fill" : "flag")
-                        .font(.system(size: 10))
+                        .font(.system(size: 11, weight: .medium))
                         .foregroundColor(flagColor(itemValue))
-                        .frame(width: 16, height: 16)
+                        .frame(width: 18, height: 18)
                 }
                 .buttonStyle(.plain)
-                .padding(.top, 2)
                 .help("优先级")
             }
 
-            // 项目标签:已分配时常驻显示彩色小标签,悬停本行时才显示待分配的占位图标
             if badgePrefs.showProjectTag {
-                if let project = ProjectStore.shared.project(itemValue.projectId) {
+                if let project = projectStore.project(itemValue.projectId) {
                     Button(action: { projectPickerItemId = itemValue.id }) {
                         Text(project.name.isEmpty ? "未命名项目" : project.name)
-                            .font(.system(size: 9, weight: .medium))
+                            .font(.system(size: 9.5, weight: .medium))
                             .foregroundColor(.white)
                             .lineLimit(1)
                             .padding(.horizontal, 6)
@@ -1121,22 +1123,19 @@ struct NoteView: View {
                             .background(Capsule().fill(ProjectPalette.color(project.colorIndex)))
                     }
                     .buttonStyle(.plain)
-                    .padding(.top, 2)
                     .help("项目:\(project.name)")
-                } else if hoveredRowId == itemValue.id {
+                } else if isHovered {
                     Button(action: { projectPickerItemId = itemValue.id }) {
                         Image(systemName: "folder")
-                            .font(.system(size: 10))
-                            .foregroundColor(.secondary.opacity(0.7))
-                            .frame(width: 16, height: 16)
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundColor(.primary.opacity(0.62))
+                            .frame(width: 18, height: 18)
                     }
                     .buttonStyle(.plain)
-                    .padding(.top, 2)
                     .help("项目")
                 }
             }
 
-            // 相对日期标签(内联,点击修改;随时间自动变化)
             if badgePrefs.showDueDate {
                 if let due = itemValue.due {
                     let overdue = due < now && !itemValue.done
@@ -1148,27 +1147,24 @@ struct NoteView: View {
                             .padding(.vertical, 2)
                             .background(
                                 Capsule().fill(overdue ? Color.red.opacity(0.85)
-                                                       : priorityColor(itemValue.priority).opacity(0.15))
+                                                       : priorityColor(itemValue.priority).opacity(0.18))
                             )
                     }
                     .buttonStyle(.plain)
-                    .padding(.top, 2)
                     .help(DateHelper.fullText(due))
-                } else if hoveredRowId == itemValue.id {
+                } else if isHovered {
                     Button(action: { pickerItemId = itemValue.id }) {
                         Image(systemName: "calendar")
-                            .font(.system(size: 11))
-                            .foregroundColor(.secondary.opacity(0.7))
-                            .frame(width: 16, height: 16)
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundColor(.primary.opacity(0.62))
+                            .frame(width: 18, height: 18)
                     }
                     .buttonStyle(.plain)
-                    .padding(.top, 2)
                     .help("截止时间")
                 }
             }
 
-            // 备注:有内容就常驻一个实心图标提示"这条有备注";没内容时悬停才出现空心图标,点一下展开输入框
-            if noteVisible || hoveredRowId == itemValue.id {
+            if noteVisible || isHovered {
                 Button(action: {
                     if noteExpandedIds.contains(itemValue.id) {
                         noteExpandedIds.remove(itemValue.id)
@@ -1177,24 +1173,22 @@ struct NoteView: View {
                     }
                 }) {
                     Image(systemName: itemValue.note.isEmpty ? "note.text" : "note.text.badge.plus")
-                        .font(.system(size: 11))
-                        .foregroundColor(itemValue.note.isEmpty ? .secondary.opacity(0.7) : .accentColor)
-                        .frame(width: 16, height: 16)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundColor(itemValue.note.isEmpty ? .primary.opacity(0.62) : .accentColor)
+                        .frame(width: 18, height: 18)
                 }
                 .buttonStyle(.plain)
-                .padding(.top, 2)
                 .help("备注")
             }
 
-            if hoveredRowId == itemValue.id {
+            if isHovered {
                 Button(action: { model.removeItem(itemValue.id) }) {
                     Image(systemName: "xmark")
-                        .font(.system(size: 8, weight: .bold))
-                        .foregroundColor(.secondary.opacity(0.6))
-                        .frame(width: 16, height: 16)
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundColor(.primary.opacity(0.55))
+                        .frame(width: 18, height: 18)
                 }
                 .buttonStyle(.plain)
-                .padding(.top, 2)
                 .help("删除")
             }
         }
@@ -1224,14 +1218,18 @@ struct NoteView: View {
                 .textFieldStyle(.plain)
                 .font(.system(size: 12))
                 .lineLimit(1...4)
-                .foregroundColor(.secondary)
+                .foregroundColor(.primary.opacity(0.75))
                 .padding(8)
-                .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.05)))
-                .padding(.leading, 20)
+                .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.06)))
+                .padding(.leading, 40)
         }
         }
-        .padding(.vertical, 7)
-        .padding(.leading, indented ? 6 : 0)
+        .padding(.vertical, 4.5)
+        .padding(.horizontal, 6)
+        .background(
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .fill(isHovered ? Color.primary.opacity(0.08) : .clear)
+        )
         .contentShape(Rectangle())
         .onHover { inside in
             if inside { hoveredRowId = itemValue.id }
@@ -1369,7 +1367,9 @@ final class NoteWindowController: NSWindowController, NSWindowDelegate {
         window.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
         window.isOpaque = false
         window.backgroundColor = .clear
-        window.hasShadow = true
+        // 关闭系统窗口阴影：macOS 26/27 下 borderless 透明圆角窗口开启 hasShadow 会沿着
+        // 透明边缘描出一圈刺眼的 1px 纯黑硬框；改用 SwiftUI 内高光细线勾勒精致轮廓。
+        window.hasShadow = false
         // 不用"背景拖拽移动窗口"——它会抢走清单事项的拖拽手势;移动窗口走顶栏专用拖拽区
         window.isMovableByWindowBackground = false
         window.minSize = NSSize(width: 180, height: 130)
