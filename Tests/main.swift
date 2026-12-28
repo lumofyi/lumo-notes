@@ -203,6 +203,19 @@ do {
     let sha = try? SelfUpdater.sha256Hex(of: tmpFile)
     expect(sha == "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824", "SHA-256 计算结果准确")
     try? fm.removeItem(at: tmp)
+
+    let signedOut = """
+    Identifier=com.lumofyi.lumo-notes
+    TeamIdentifier=ABCDE12345
+    Signature=size=9024
+    """
+    let adhocOut = """
+    Identifier=com.lumofyi.lumo-notes
+    TeamIdentifier=not set
+    Signature=adhoc
+    """
+    expect(SelfUpdater.parseTeamIdentifier(from: signedOut) == "ABCDE12345", "正确解析正式签名的 TeamIdentifier")
+    expect(SelfUpdater.parseTeamIdentifier(from: adhocOut) == nil, "ad-hoc 签名 TeamIdentifier=not set 返回 nil")
 }
 
 print("=== 7. 本机 AI 直连请求构造 ===")

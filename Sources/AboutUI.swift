@@ -101,6 +101,11 @@ final class AboutWindowController: NSWindowController {
 // MARK: - 更新日志
 
 private let changelogText = """
+1.2.2（正式开发者签名）
+• 启用 Apple Developer ID 正式签名、Hardened Runtime（强化运行时）与苹果可信时间戳
+• 自动更新增加开发者签名 TeamIdentifier 一致性校验，防止跨签名降级或篡改替换
+• 构建脚本自动检测本机 Developer ID 证书并预置可选 Apple 公证流程（LUMO_NOTARY_PROFILE）
+
 1.2.1（自有服务器自动更新）
 • 自动更新默认接入简光自有服务器（app.lumofyi.com），国内高速直连；GitHub Releases 作为容灾备用源
 • 支持后台预下载实时百分比进度条、已校验更新包缓存复用与升级后首次启动提示

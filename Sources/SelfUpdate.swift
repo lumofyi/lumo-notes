@@ -118,6 +118,37 @@ final class SelfUpdater: ObservableObject {
         "'" + value.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 
+    /// 从 `codesign -dv` 输出中解析 TeamIdentifier（ad-hoc 的 "not set" 返回 nil）
+    nonisolated static func parseTeamIdentifier(from output: String) -> String? {
+        for line in output.split(whereSeparator: \.isNewline) {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            guard trimmed.hasPrefix("TeamIdentifier=") else { continue }
+            let value = String(trimmed.dropFirst("TeamIdentifier=".count)).trimmingCharacters(in: .whitespaces)
+            if value.isEmpty || value.lowercased() == "not set" { return nil }
+            return value
+        }
+        return nil
+    }
+
+    /// 读取指定 .app 包的 Apple TeamIdentifier（ad-hoc 签名返回 nil）
+    nonisolated static func teamIdentifier(of appURL: URL) -> String? {
+        let p = Process()
+        let pipe = Pipe()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
+        p.arguments = ["-dv", "--verbose=2", appURL.path]
+        p.standardOutput = pipe
+        p.standardError = pipe
+        do {
+            try p.run()
+            p.waitUntilExit()
+        } catch {
+            return nil
+        }
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        guard let output = String(data: data, encoding: .utf8) else { return nil }
+        return parseTeamIdentifier(from: output)
+    }
+
     /// 在解压目录中自动定位 .app 包（兼容 简光.便签.app 与 Lumo Notes.app）
     nonisolated static func findAppBundle(in dir: URL, fileManager fm: FileManager = .default) -> URL? {
         let preferred = ["简光.便签.app", "Lumo Notes.app"]
@@ -339,7 +370,7 @@ final class SelfUpdater: ObservableObject {
         guard v == expectVersion else {
             throw SelfUpdateError.message("安装包里的版本是 \(v)，和发布的 \(expectVersion) 对不上")
         }
-        // 只验证签名内部一致性（没有被篡改/损坏），不是在验证 Apple 公证。
+        // 只验证签名内部一致性（没有被篡改/损坏），并在当前应用具备正式 TeamID 时强制校验一致性
         let c = Process()
         c.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
         c.arguments = ["--verify", "--deep", "--strict", app.path]
@@ -348,6 +379,13 @@ final class SelfUpdater: ObservableObject {
         try c.run()
         c.waitUntilExit()
         guard c.terminationStatus == 0 else { throw SelfUpdateError.message("安装包签名校验失败，已取消") }
+
+        if let currentTeam = Self.teamIdentifier(of: Bundle.main.bundleURL) {
+            let newTeam = Self.teamIdentifier(of: app)
+            guard newTeam == currentTeam else {
+                throw SelfUpdateError.message("安装包的开发者签名（TeamID）与当前应用不一致，已取消")
+            }
+        }
     }
 
     /// 退出当前程序 → 脚本等它退出后把旧 .app 挪进废纸篓、把新 .app 换上去 → 重新打开。

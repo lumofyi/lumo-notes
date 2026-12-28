@@ -1,5 +1,9 @@
 #!/bin/zsh
 # 编译并打包 简光.便签.app（默认 Universal 通用二进制：Apple Silicon arm64 + Intel x86_64，macOS 13+）
+# 签名策略（自动检测，仓库内不硬编码任何个人证书信息）：
+#   1) 环境变量 LUMO_SIGN_IDENTITY（显式指定证书名或 "-"）
+#   2) 非 CI 环境下自动选用本机钥匙串首个有效的 "Developer ID Application:" 证书（启用 Hardened Runtime + Apple Timestamp）
+#   3) 未检测到正式证书或处于 CI 环境时，自动回退为 "-"（ad-hoc 本地签名）
 # 快捷开发单架构编译：BUILD_ARCH=arm64 ./build.sh
 # 本机默认安装到 /Applications/简光.便签.app 并清理所有旧副本（始终仅保留唯一最新版）；
 # CI 或传 LUMO_NO_OPEN=1 时仅输出到 build/简光.便签.app。
@@ -12,6 +16,40 @@ elif [ -d "/Applications/Xcode-beta.app" ]; then
     export DEVELOPER_DIR="/Applications/Xcode-beta.app/Contents/Developer"
 fi
 
+resolve_sign_identity() {
+    if [ -n "${LUMO_SIGN_IDENTITY:-}" ]; then
+        printf '%s' "$LUMO_SIGN_IDENTITY"
+        return
+    fi
+    if [ -n "${CI:-}" ]; then
+        printf '%s' "-"
+        return
+    fi
+    local detected
+    detected="$(security find-identity -v -p codesigning 2>/dev/null \
+        | grep -v 'CSSMERR_TP_CERT_REVOKED' \
+        | sed -n 's/.*"\(Developer ID Application: [^"]*\)".*/\1/p' \
+        | head -n 1 || true)"
+    if [ -n "$detected" ]; then
+        printf '%s' "$detected"
+    else
+        printf '%s' "-"
+    fi
+}
+
+sign_app_bundle() {
+    local target="$1"
+    local identity="$2"
+    xattr -cr "$target"
+    if [ "$identity" = "-" ]; then
+        codesign --force --deep --sign - "$target"
+    else
+        codesign --force --deep --options runtime --timestamp --sign "$identity" "$target"
+    fi
+    codesign --verify --deep --strict "$target"
+}
+
+SIGN_IDENTITY="$(resolve_sign_identity)"
 BUILD_ARCH="${BUILD_ARCH:-universal}"
 APP_NAME="简光.便签.app"
 OUT_DIR="build"
@@ -76,9 +114,8 @@ if [ -n "${APP_VERSION:-}" ]; then
     /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${APP_VERSION}" "$APP/Contents/Info.plist"
 fi
 
-xattr -cr "$APP"
-codesign --force --deep --sign - "$APP"
-codesign --verify --deep --strict "$APP"
+echo "代码签名: $([ "$SIGN_IDENTITY" = "-" ] && echo "ad-hoc 本地签名 (-)" || echo "$SIGN_IDENTITY (Hardened Runtime + Timestamp)")"
+sign_app_bundle "$APP" "$SIGN_IDENTITY"
 
 rm -rf "$OUT_APP"
 ditto --norsrc --noextattr --noqtn "$APP" "$OUT_APP"
@@ -86,6 +123,7 @@ ditto --norsrc --noextattr --noqtn "$APP" "$OUT_APP"
 echo "✅ 打包完成: $PWD/$OUT_APP"
 echo "   架构: $(lipo -info "$OUT_APP/Contents/MacOS/LumoNotes")"
 echo "   大小: $(du -sh "$OUT_APP" | cut -f1)"
+codesign -dv --verbose=2 "$APP" 2>&1 | grep -E 'Authority=|TeamIdentifier=|Signature=|Timestamp=' | sed 's/^/   /' || true
 
 # CI 或 release.sh 调用时仅保留 build/ 产物，不动本机 /Applications
 if [ -n "${CI:-}" ] || [ -n "${LUMO_NO_OPEN:-}" ]; then

@@ -1,5 +1,12 @@
 # 更新日志
 
+## v1.2.2（2026-12-28）— 启用 Apple Developer ID 正式签名
+
+### 新增与改进
+- 官方发行包启用 **Apple Developer ID 正式签名**、**Hardened Runtime（强化运行时）** 与 **Apple 可信时间戳**，DMG 同步签名校验。
+- `SelfUpdater` 增加 **TeamIdentifier 一致性校验**：当当前运行应用具备正式开发者签名时，自动拒绝 TeamID 不匹配的更新包。
+- `build.sh` 与 `release.sh` 支持自动检测本机钥匙串有效 `Developer ID Application:` 证书（无证书或 CI 自动降级为 ad-hoc `-` 签名），并预置 `LUMO_NOTARY_PROFILE` 可选 Apple 公证与装订钩子。
+
 ## v1.2.1（2026-12-27）— 接入自有服务器自动更新
 
 ### 新增与改进
