@@ -20,7 +20,7 @@
 
   | 平台 | 一键下载 | 说明 |
   | --- | --- | --- |
-  | **macOS（Apple Silicon + Intel 通用）** | [下载 简光.便签 DMG](https://github.com/lumofyi/lumo-notes/releases/download/v1.2.3/Lumo-Notes-1.2.3-macOS-universal.dmg) | 拖入「应用程序」即可使用，同时支持 M1–M5 与 Intel Mac |
+  | **macOS（Apple Silicon + Intel 通用）** | [下载 简光.便签 DMG](https://github.com/lumofyi/lumo-notes/releases/download/v1.2.4/Lumo-Notes-1.2.4-macOS-universal.dmg) | 拖入「应用程序」即可使用，同时支持 M1–M5 与 Intel Mac |
   | **ZIP 更新包** | [查看最新 Release](https://github.com/lumofyi/lumo-notes/releases/latest) | 供应用内静默更新与手动解压使用 |
 
   > **Homebrew Cask**：仓库已提供 [packaging/homebrew/lumo-notes.rb](./packaging/homebrew/lumo-notes.rb)。
@@ -60,7 +60,9 @@
 
 ## 首次打开提示
 
-本开源构建采用 ad-hoc 本地签名（未使用 Apple 开发者公证证书），首次打开若系统提示「无法验证开发者」，只需放行一次即可：
+官方发行版已通过 **Apple Developer ID 正式签名与 Apple 官方公证**，拖入「应用程序」后可直接双击打开。
+
+若你使用的是自行源码编译或 CI 产出的 ad-hoc 签名版本，首次打开系统可能提示「无法验证开发者」，任选一种方式放行一次即可：
 
 - 方式一：右键「简光.便签.app」→ 打开 → 在弹窗中再点「打开」。
 - 方式二：双击后打开「系统设置 → 隐私与安全性」拉到底部点击「仍要打开」。

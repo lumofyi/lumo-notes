@@ -57,7 +57,7 @@ bash Tests/run.sh
 cd server && go vet ./... && go test -race -v ./...
 ```
 
-> **First-launch note**: Open-source builds are ad-hoc signed. If Gatekeeper blocks the first launch, allow it in *System Settings → Privacy & Security* or run `xattr -cr "/Applications/简光.便签.app"`.
+> **First-launch note**: Official release builds are signed with an Apple Developer ID certificate and notarized by Apple — drag to *Applications* and open directly. Only self-built or CI ad-hoc builds require allowing once in *System Settings → Privacy & Security* or running `xattr -cr "/Applications/简光.便签.app"`.
 
 ## Links
 

@@ -1,5 +1,12 @@
 # 更新日志
 
+## v1.2.4（2026-12-28）— 通过 Apple 官方公证
+
+### 新增与改进
+- 官方发行版 **`.app` 与 `.dmg` 均已通过 Apple Notary 官方公证并装订票据（staple）**，其他 Mac 下载后可直接双击打开，无需手动绕过 Gatekeeper。
+- `release.sh` 支持自动探测本机钥匙串公证凭据（`lumo-notary`，可通过 `LUMO_NOTARY_PROFILE` 覆盖、`LUMO_SKIP_NOTARY=1` 跳过；CI 环境自动跳过），公证未通过时自动输出 `notarytool log` 错误日志。
+- 同步更新 DMG 内安装说明与中英文 README 的首次打开指引。
+
 ## v1.2.3（2026-12-28）— 玻璃视觉与排版精修
 
 ### 样式与体验修复

@@ -101,6 +101,10 @@ final class AboutWindowController: NSWindowController {
 // MARK: - 更新日志
 
 private let changelogText = """
+1.2.4（Apple 官方公证）
+• 官方发行版 .app 与 .dmg 均通过 Apple Notary 公证并完成票据装订（staple），首次下载直接双击即可打开，免除 Gatekeeper 拦截弹窗
+• release.sh 自动探测本机钥匙串公证凭据，并在公证失败时自动拉取详细诊断日志（CI 或 LUMO_SKIP_NOTARY=1 自动跳过）
+
 1.2.3（玻璃视觉与排版精修）
 • 根治 macOS 26/27 透明圆角便签外圈 1px 纯黑硬框（关闭窗口系统黑边阴影，改用 0.5pt 柔和内高光细线）
 • 移除全局文字黑晕重影，改用极轻柔微投影，恢复文字与勾选圆圈的锐利清晰度
