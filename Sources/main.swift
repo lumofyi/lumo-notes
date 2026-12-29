@@ -40,6 +40,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         ProjectStore.shared.load()
         NoteStore.shared.load()
         GroupToProjectMigration.run()
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(notesDidReloadFromSync),
+            name: .notesDidReloadFromSync, object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(showLoginClicked),
+            name: .openAccountLoginWindow, object: nil
+        )
         if NoteStore.shared.notes.isEmpty {
             createNote()
         } else {
@@ -47,6 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 showWindow(for: note)
             }
         }
+        CloudSyncManager.shared.start()
         showOnboardingIfNeeded()
         SelfUpdater.shared.announceIfUpdated()
         SelfUpdater.shared.checkAndHandle(manual: false)
@@ -99,6 +108,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         appMenu.items.last?.target = self
         appMenu.addItem(withTitle: "GitHub 开源仓库", action: #selector(openGitHubClicked), keyEquivalent: "")
         appMenu.items.last?.target = self
+        appMenu.addItem(NSMenuItem.separator())
+        appMenu.addItem(withTitle: "简光账号：未登录…", action: #selector(showLoginClicked), keyEquivalent: "")
+        appMenu.items.last?.target = self
+        appMenu.items.last?.tag = 9001
+        appMenu.addItem(withTitle: "立即云同步", action: #selector(syncNowClicked), keyEquivalent: "")
+        appMenu.items.last?.target = self
+        appMenu.items.last?.tag = 9002
+        appMenu.delegate = self
         appMenu.addItem(NSMenuItem.separator())
         appMenu.addItem(withTitle: "设置…", action: #selector(showSettingsClicked), keyEquivalent: ",")
         appMenu.items.last?.target = self
@@ -180,6 +197,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // 主菜单打开前动态刷新状态(隐藏/显示文案、登录状态)
     func menuWillOpen(_ menu: NSMenu) {
+        if let acctItem = menu.item(withTag: 9001) {
+            acctItem.title = AuthStore.shared.isLoggedIn ? "简光账号：\(AuthStore.shared.displayName)…" : "登录简光账号…"
+        }
+        if let syncNowItem = menu.item(withTag: 9002) {
+            syncNowItem.isEnabled = AuthStore.shared.isLoggedIn
+        }
         switch menu.title {
         case "创建":
             menu.items[1].title = allNotesHidden ? "显示所有便签" : "隐藏所有便签"
@@ -205,6 +228,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(withTitle: "新建便签", action: #selector(newNoteClicked), keyEquivalent: "")
         menu.addItem(withTitle: "项目管理", action: #selector(showProjectsClicked), keyEquivalent: "")
         menu.addItem(withTitle: "生成周报", action: #selector(showHistoryClicked), keyEquivalent: "")
+        menu.addItem(withTitle: "简光账号与同步…", action: #selector(showLoginClicked), keyEquivalent: "")
         menu.addItem(NSMenuItem.separator())
         menu.addItem(withTitle: allNotesHidden ? "显示所有便签" : "隐藏所有便签",
                      action: #selector(toggleHideAllClicked), keyEquivalent: "")
@@ -240,11 +264,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         projectController?.window?.makeKeyAndOrderFront(nil)
     }
     @objc private func showLoginClicked() {
-        if loginController == nil {
-            loginController = LoginWindowController()
-        }
+        loginController = LoginWindowController()
         NSApp.activate(ignoringOtherApps: true)
         loginController?.window?.makeKeyAndOrderFront(nil)
+    }
+    @objc private func syncNowClicked() {
+        CloudSyncManager.shared.syncNow(reason: .manual)
+    }
+    @objc private func notesDidReloadFromSync() {
+        reconcileWindowsWithStore()
+    }
+    private func reconcileWindowsWithStore() {
+        let storeNotes = NoteStore.shared.notes
+        let liveIds = Set(storeNotes.map { $0.id })
+        for (id, controller) in controllers where !liveIds.contains(id) {
+            controller.close()
+            controllers.removeValue(forKey: id)
+        }
+        for note in storeNotes {
+            if let existing = controllers[note.id] {
+                existing.model.applyRemoteNote(note)
+            } else {
+                showWindow(for: note)
+                if allNotesHidden {
+                    controllers[note.id]?.window?.orderOut(nil)
+                }
+            }
+        }
     }
     @objc private func logoutClicked() {
         AuthStore.shared.logout()

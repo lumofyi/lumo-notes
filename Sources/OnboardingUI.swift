@@ -18,7 +18,7 @@ private let onboardingPages: [OnboardingKind] = [
     .badges,
     .info(icon: "paintbrush.fill",
           title: "皮肤与同步",
-          description: "在「设置」中可切换纸张纹理皮肤或自定义背景图，也能随时开关 iCloud 云盘同步；数据默认保存在本机或你的 iCloud 中。"),
+          description: "在「设置」中可切换纸张纹理皮肤或自定义背景图，登录简光账号即可与简光导航站同账号跨设备云同步，也可继续使用 iCloud 云盘同步。"),
     .info(icon: "sparkles",
           title: "本机 AI 周报",
           description: "在「历史记录与周报（⌘Y）」中配置自己的 API Key（仅存本机钥匙串，默认 DeepSeek）即可直连生成周报，也可一键复制提示词。"),

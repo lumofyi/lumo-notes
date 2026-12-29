@@ -14,6 +14,8 @@ if [ -d "/Applications/Xcode.app" ]; then
     export DEVELOPER_DIR="/Applications/Xcode.app/Contents/Developer"
 elif [ -d "/Applications/Xcode-beta.app" ]; then
     export DEVELOPER_DIR="/Applications/Xcode-beta.app/Contents/Developer"
+elif [ -d "$HOME/Applications/Xcode-27.3/Xcode.app" ]; then
+    export DEVELOPER_DIR="$HOME/Applications/Xcode-27.3/Xcode.app/Contents/Developer"
 fi
 
 resolve_sign_identity() {

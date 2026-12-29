@@ -23,6 +23,8 @@ struct SettingsView: View {
     @State private var icloudEnabled = AppFiles.isICloudEnabled
     @State private var autoDownload = AppUpdateChecker.autoDownloadEnabled
     @State private var syncMessage: String?
+    @ObservedObject private var auth = AuthStore.shared
+    @ObservedObject private var cloudSync = CloudSyncManager.shared
     @ObservedObject private var skin = AppSkinStore.shared
     @ObservedObject private var badgePrefs = RowBadgePrefs.shared
     @Environment(\.colorScheme) private var colorScheme
@@ -31,6 +33,8 @@ struct SettingsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
+                accountSyncSection
+                Divider()
                 syncSection
                 Divider()
                 skinSection
@@ -43,7 +47,53 @@ struct SettingsView: View {
             }
             .padding(20)
         }
-        .frame(width: 420, height: 560)
+        .frame(width: 420, height: 620)
+    }
+
+    // MARK: 简光账号与云同步
+
+    private var accountSyncSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("简光账号与云同步").font(.system(size: 14, weight: .semibold))
+            if auth.isLoggedIn {
+                HStack(spacing: 8) {
+                    Image(systemName: cloudSync.isSyncing ? "arrow.triangle.2.circlepath" : (cloudSync.errorMessage == nil ? "person.crop.circle.badge.checkmark" : "exclamationmark.icloud.fill"))
+                        .foregroundColor(cloudSync.errorMessage == nil ? .accentColor : .orange)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(auth.displayName)
+                            .font(.system(size: 12.5, weight: .semibold))
+                        Text(cloudSync.isSyncing ? "正在同步…" : (cloudSync.statusText.isEmpty ? "已登录，自动同步中" : cloudSync.statusText))
+                            .font(.system(size: 11))
+                            .foregroundColor(.secondary)
+                    }
+                    Spacer()
+                    Button("立即同步") {
+                        CloudSyncManager.shared.syncNow(reason: .manual)
+                    }
+                    .controlSize(.small)
+                    .disabled(cloudSync.isSyncing)
+                    Button("账号管理") {
+                        NotificationCenter.default.post(name: .openAccountLoginWindow, object: nil)
+                    }
+                    .controlSize(.small)
+                }
+                if let err = cloudSync.errorMessage {
+                    Text(err).font(.system(size: 11)).foregroundColor(.red)
+                }
+            } else {
+                Text("使用与简光导航网站（lumofyi.com）相同的账号登录（微信扫码 / 手机 / 邮箱），跨设备自动同步便签、项目与完成历史。")
+                    .font(.system(size: 11))
+                    .foregroundColor(.secondary)
+                HStack {
+                    Button("登录简光账号") {
+                        NotificationCenter.default.post(name: .openAccountLoginWindow, object: nil)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    Spacer()
+                }
+            }
+        }
     }
 
     // MARK: iCloud 同步
@@ -82,6 +132,9 @@ struct SettingsView: View {
                 .font(.system(size: 11))
                 .controlSize(.small)
             }
+            Text("本地文件位置（可与简光账号云同步同时开启）")
+                .font(.system(size: 10.5))
+                .foregroundColor(.secondary.opacity(0.85))
             if let syncMessage {
                 Text(syncMessage)
                     .font(.system(size: 11))
@@ -311,7 +364,7 @@ extension UpdateManifest: Identifiable {
 final class SettingsWindowController: NSWindowController {
     convenience init() {
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 420, height: 560),
+            contentRect: NSRect(x: 0, y: 0, width: 420, height: 620),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false

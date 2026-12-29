@@ -6,13 +6,30 @@ import UniformTypeIdentifiers
 // MARK: - 视图模型
 
 final class NoteViewModel: ObservableObject {
+    private var isApplyingRemote = false
     @Published var note: Note {
-        didSet { NoteStore.shared.upsert(note) }
+        didSet {
+            guard !isApplyingRemote else { return }
+            NoteStore.shared.upsert(note)
+        }
     }
     var onDelete: (() -> Void)?
     var onNew: (() -> Void)?
     /// 内容高度变化时上报,窗口自适应高度
     var onContentHeight: ((CGFloat) -> Void)?
+
+    /// 从云同步应用远端变更：保留当前窗口在本机屏幕上的位置与尺寸，避免跨分辨率跳动
+    func applyRemoteNote(_ remote: Note) {
+        guard !note.hasSameContent(as: remote) else { return }
+        var merged = remote
+        merged.x = note.x
+        merged.y = note.y
+        merged.w = note.w
+        merged.h = note.h
+        isApplyingRemote = true
+        note = merged
+        isApplyingRemote = false
+    }
 
     private var projectDeletedObserver: NSObjectProtocol?
 

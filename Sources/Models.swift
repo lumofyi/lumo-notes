@@ -82,6 +82,9 @@ enum ProjectPalette {
 
 extension Notification.Name {
     static let projectDidDelete = Notification.Name("projectDidDelete")
+    static let localDataDidChange = Notification.Name("localDataDidChange")
+    static let notesDidReloadFromSync = Notification.Name("notesDidReloadFromSync")
+    static let openAccountLoginWindow = Notification.Name("openAccountLoginWindow")
 }
 
 final class ProjectStore: ObservableObject {
@@ -101,30 +104,38 @@ final class ProjectStore: ObservableObject {
         let project = Project(name: name, colorIndex: projects.count)
         projects.append(project)
         scheduleSave()
+        NotificationCenter.default.post(name: .localDataDidChange, object: nil)
         return project
     }
 
     func rename(_ id: UUID, to name: String) {
         guard let i = projects.firstIndex(where: { $0.id == id }) else { return }
+        guard projects[i].name != name else { return }
         projects[i].name = name
         scheduleSave()
+        NotificationCenter.default.post(name: .localDataDidChange, object: nil)
     }
 
     func setColor(_ id: UUID, colorIndex: Int) {
         guard let i = projects.firstIndex(where: { $0.id == id }) else { return }
+        guard projects[i].colorIndex != colorIndex else { return }
         projects[i].colorIndex = colorIndex
         scheduleSave()
+        NotificationCenter.default.post(name: .localDataDidChange, object: nil)
     }
 
     func setArchived(_ id: UUID, archived: Bool) {
         guard let i = projects.firstIndex(where: { $0.id == id }) else { return }
+        guard projects[i].archived != archived else { return }
         projects[i].archived = archived
         scheduleSave()
+        NotificationCenter.default.post(name: .localDataDidChange, object: nil)
     }
 
     func move(fromOffsets: IndexSet, toOffset: Int) {
         projects.move(fromOffsets: fromOffsets, toOffset: toOffset)
         scheduleSave()
+        NotificationCenter.default.post(name: .localDataDidChange, object: nil)
     }
 
     /// 管理窗口里"未归档"分区的拖拽排序:只重排传入的这批 id,已归档的项目保持原有相对顺序不受影响
@@ -137,13 +148,17 @@ final class ProjectStore: ObservableObject {
         for p in projects where remaining[p.id] != nil {
             reordered.append(p)
         }
+        guard reordered != projects else { return }
         projects = reordered
         scheduleSave()
+        NotificationCenter.default.post(name: .localDataDidChange, object: nil)
     }
 
     /// 删除项目时,把所有便签里引用该项目的事项清空引用(不删除事项本身),并广播通知同步已打开窗口内存
     func remove(_ id: UUID) {
+        let before = projects.count
         projects.removeAll { $0.id == id }
+        guard projects.count != before else { return }
         for note in NoteStore.shared.notes {
             var updated = note
             var changed = false
@@ -154,7 +169,15 @@ final class ProjectStore: ObservableObject {
             if changed { NoteStore.shared.upsert(updated) }
         }
         NotificationCenter.default.post(name: .projectDidDelete, object: id)
+        NotificationCenter.default.post(name: .localDataDidChange, object: nil)
         scheduleSave()
+    }
+
+    /// 从云同步回写全部项目（不触发 localDataDidChange，避免死循环）
+    func replaceAllFromSync(_ newProjects: [Project]) {
+        guard projects != newProjects else { return }
+        projects = newProjects
+        saveNow()
     }
 
     func project(_ id: UUID?) -> Project? {
@@ -177,7 +200,7 @@ final class ProjectStore: ObservableObject {
     }
 }
 
-struct Note: Codable, Identifiable {
+struct Note: Codable, Identifiable, Equatable {
     var id: UUID = UUID()
     var text: String = ""
     var colorName: String = "yellow"
@@ -187,11 +210,20 @@ struct Note: Codable, Identifiable {
     var y: Double = 120
     var w: Double = 240
     var h: Double = 200
+    var updatedAt: Date = Date()
 
     init() {}
 
-    // 手写解码:旧版本数据文件里缺少的字段用默认值兼容
-    enum CodingKeys: String, CodingKey { case id, text, colorName, isChecklist, items, x, y, w, h }
+    /// 比较内容字段（忽略窗口坐标 x/y/w/h 与时间戳），用于避免拖窗口触发无意义云同步
+    func hasSameContent(as other: Note) -> Bool {
+        text == other.text
+            && colorName == other.colorName
+            && isChecklist == other.isChecklist
+            && items == other.items
+    }
+
+    // 手写解码:旧版本数据文件里缺少的字段用默认值兼容（updatedAt 缺省为 distantPast 以便云端较新版本优胜）
+    enum CodingKeys: String, CodingKey { case id, text, colorName, isChecklist, items, x, y, w, h, updatedAt }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
@@ -203,6 +235,7 @@ struct Note: Codable, Identifiable {
         y = try c.decodeIfPresent(Double.self, forKey: .y) ?? 120
         w = try c.decodeIfPresent(Double.self, forKey: .w) ?? 240
         h = try c.decodeIfPresent(Double.self, forKey: .h) ?? 200
+        updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt) ?? .distantPast
     }
 }
 
@@ -736,18 +769,43 @@ final class NoteStore {
         notes = decoded
     }
 
-    func upsert(_ note: Note) {
+    func upsert(_ note: Note, notifySync: Bool = true) {
+        var updated = note
+        var contentChanged = false
         if let i = notes.firstIndex(where: { $0.id == note.id }) {
-            notes[i] = note
+            contentChanged = !notes[i].hasSameContent(as: note)
+            if contentChanged && notifySync {
+                updated.updatedAt = Date()
+            } else {
+                updated.updatedAt = notes[i].updatedAt
+            }
+            notes[i] = updated
         } else {
-            notes.append(note)
+            contentChanged = true
+            if notifySync {
+                updated.updatedAt = Date()
+            }
+            notes.append(updated)
         }
         scheduleSave()
+        if contentChanged && notifySync {
+            NotificationCenter.default.post(name: .localDataDidChange, object: nil)
+        }
     }
 
     func remove(id: UUID) {
+        let before = notes.count
         notes.removeAll { $0.id == id }
+        guard notes.count != before else { return }
         scheduleSave()
+        NotificationCenter.default.post(name: .localDataDidChange, object: nil)
+    }
+
+    /// 从云同步回写全部便签并通知主控制器刷新窗口（不触发 localDataDidChange，避免死循环）
+    func replaceAllFromSync(_ newNotes: [Note]) {
+        notes = newNotes
+        saveNow()
+        NotificationCenter.default.post(name: .notesDidReloadFromSync, object: nil)
     }
 
     private func scheduleSave() {
@@ -806,7 +864,7 @@ enum GroupToProjectMigration {
 
 // MARK: - 历史记录存储(已完成事项)
 
-struct HistoryRecord: Codable, Identifiable {
+struct HistoryRecord: Codable, Identifiable, Equatable {
     var id: UUID = UUID()
     var itemId: UUID
     var text: String
@@ -829,17 +887,31 @@ final class HistoryStore: ObservableObject {
     func add(itemId: UUID, text: String) {
         records.append(HistoryRecord(itemId: itemId, text: text, completedAt: Date()))
         scheduleSave()
+        NotificationCenter.default.post(name: .localDataDidChange, object: nil)
     }
 
     /// 取消勾选时,把该事项的完成记录撤掉
     func removeAll(itemId: UUID) {
+        let before = records.count
         records.removeAll { $0.itemId == itemId }
+        guard records.count != before else { return }
         scheduleSave()
+        NotificationCenter.default.post(name: .localDataDidChange, object: nil)
     }
 
     func remove(recordId: UUID) {
+        let before = records.count
         records.removeAll { $0.id == recordId }
+        guard records.count != before else { return }
         scheduleSave()
+        NotificationCenter.default.post(name: .localDataDidChange, object: nil)
+    }
+
+    /// 从云同步回写全部历史记录（不触发 localDataDidChange，避免死循环）
+    func replaceAllFromSync(_ newRecords: [HistoryRecord]) {
+        guard records != newRecords else { return }
+        records = newRecords
+        saveNow()
     }
 
     /// 某事项最近一次完成的时间(便签里展示完成日期用)

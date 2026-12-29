@@ -311,5 +311,70 @@ do {
     expect(unchanged == valid, "原本合法的屏幕内窗口坐标经 clampedFrame 保持不变")
 }
 
+print("=== 10. 简光账号校验、二维码生成与云同步冲突合并 ===")
+do {
+    expect(LumoAccountHelper.normalizeCnPhone("138 0013 8000") == "13800138000", "手机号去空格归一化")
+    expect(LumoAccountHelper.normalizeCnPhone("+86 138-0013-8000") == "13800138000", "手机号去 +86 与横线")
+    expect(LumoAccountHelper.normalizeCnPhone("008613800138000") == "13800138000", "手机号去 0086")
+    expect(LumoAccountHelper.normalizeCnPhone("12800138000") == nil, "拒绝非法号段 128")
+    expect(LumoAccountHelper.normalizeCnPhone("1380013800") == nil, "拒绝少于 11 位手机号")
+    expect(LumoAccountHelper.isValidEmail("user@lumofyi.com") == true, "合法邮箱通过")
+    expect(LumoAccountHelper.isValidEmail("bad-email") == false, "非法邮箱被拒绝")
+
+    let qr = LumoAccountHelper.renderQRImage(from: "https://lumofyi.com", size: 200)
+    expect(qr != nil && qr!.size.width == 200 && qr!.size.height == 200, "CoreImage 生成高清二维码 NSImage")
+
+    // 旧版 Note 缺少 updatedAt 字段可向后兼容解码为 distantPast
+    let legacyJSON = #"{"id":"22222222-2222-2222-2222-222222222222","text":"旧便签"}"#.data(using: .utf8)!
+    let decodedLegacy = try? AppFiles.makeDecoder().decode(Note.self, from: legacyJSON)
+    expect(decodedLegacy?.updatedAt == .distantPast, "旧版 Note 缺失 updatedAt 时默认 distantPast")
+
+    // 新设备空占位便签 + 非空云端快照 → 丢弃空占位
+    let emptyLocal = Note()
+    var remoteNote = Note()
+    remoteNote.text = "云端便签"
+    let remoteProj = Project(name: "工作", colorIndex: 1)
+    let remoteHist = HistoryRecord(itemId: UUID(), text: "已完成项", completedAt: Date(timeIntervalSince1970: 1000))
+    let mergedFirst = NoteSyncMerger.merge(
+        local: CloudNotesSnapshot(notes: [emptyLocal], projects: [], history: []),
+        remote: CloudNotesSnapshot(notes: [remoteNote], projects: [remoteProj], history: [remoteHist])
+    )
+    expect(mergedFirst.notes.count == 1 && mergedFirst.notes[0].id == remoteNote.id, "首次登录丢弃新设备空占位便签")
+    expect(mergedFirst.projects.count == 1 && mergedFirst.history.count == 1, "首次登录完整采纳云端项目与历史")
+
+    // 双端同 ID 便签冲突合并：按 updatedAt 选主版本，保留另一端新增事项与本机坐标
+    let sharedId = UUID()
+    let itemA = ChecklistItem()
+    var itemAVal = itemA; itemAVal.text = "共有事项"
+    var itemLocalNew = ChecklistItem(); itemLocalNew.text = "本机新增"
+    var itemRemoteNew = ChecklistItem(); itemRemoteNew.text = "云端新增"
+
+    var lNote = Note(); lNote.id = sharedId; lNote.isChecklist = true; lNote.items = [itemAVal, itemLocalNew]
+    lNote.x = 111; lNote.y = 222; lNote.w = 333; lNote.h = 444; lNote.updatedAt = Date(timeIntervalSince1970: 2000)
+
+    var rNote = Note(); rNote.id = sharedId; rNote.isChecklist = true; rNote.items = [itemAVal, itemRemoteNew]
+    rNote.x = 999; rNote.y = 888; rNote.w = 500; rNote.h = 600; rNote.updatedAt = Date(timeIntervalSince1970: 3000)
+
+    var onlyLocal = Note(); onlyLocal.text = "仅本机"
+    var onlyRemote = Note(); onlyRemote.text = "仅云端"
+    let h1 = HistoryRecord(id: UUID(), itemId: UUID(), text: "h1", completedAt: Date(timeIntervalSince1970: 100))
+    let h2 = HistoryRecord(id: UUID(), itemId: UUID(), text: "h2", completedAt: Date(timeIntervalSince1970: 200))
+
+    let mergedConflict = NoteSyncMerger.merge(
+        local: CloudNotesSnapshot(notes: [lNote, onlyLocal], projects: [Project(name: "P1", colorIndex: 0)], history: [h2, h1]),
+        remote: CloudNotesSnapshot(notes: [rNote, onlyRemote], projects: [remoteProj], history: [h1])
+    )
+    expect(mergedConflict.notes.count == 3, "双端各有独有便签时完整保留并集")
+    if let shared = mergedConflict.notes.first(where: { $0.id == sharedId }) {
+        let texts = Set(shared.items.map { $0.text })
+        expect(texts == Set(["共有事项", "本机新增", "云端新增"]), "同 ID 便签冲突合并保留双端全部新增事项")
+        expect(shared.x == 111 && shared.y == 222 && shared.w == 333 && shared.h == 444, "合并后始终保留本机窗口坐标")
+    } else {
+        expect(false, "合并结果缺少共有便签")
+    }
+    expect(mergedConflict.projects.count == 2, "合并保留双端项目并集")
+    expect(mergedConflict.history.count == 2 && mergedConflict.history[0].id == h1.id, "历史记录按 ID 去重并升序排列")
+}
+
 print("\n测试汇总: \(passed) 通过, \(failed) 失败")
 if failed > 0 { exit(1) }

@@ -20,7 +20,7 @@
 
   | 平台 | 一键下载 | 说明 |
   | --- | --- | --- |
-  | **macOS（Apple Silicon + Intel 通用）** | [下载 简光.便签 DMG](https://github.com/lumofyi/lumo-notes/releases/download/v1.2.5/Lumo-Notes-1.2.5-macOS-universal.dmg) | 拖入「应用程序」即可使用，同时支持 M1–M5 与 Intel Mac |
+  | **macOS（Apple Silicon + Intel 通用）** | [下载 简光.便签 DMG](https://github.com/lumofyi/lumo-notes/releases/download/v1.3.0/Lumo-Notes-1.3.0-macOS-universal.dmg) | 拖入「应用程序」即可使用，同时支持 M1–M5 与 Intel Mac |
   | **ZIP 更新包** | [查看最新 Release](https://github.com/lumofyi/lumo-notes/releases/latest) | 供应用内静默更新与手动解压使用 |
 
   > **Homebrew Cask**：仓库已提供 [packaging/homebrew/lumo-notes.rb](./packaging/homebrew/lumo-notes.rb)。
@@ -53,7 +53,9 @@
 - **历史记录与本机直连 AI 周报（零第三方中转）**：
   - 勾选完成的事项自动按周汇总，可一键「复制周报提示词」。
   - 配置自己的 API Key（**仅保存在本机 macOS 钥匙串**）即可通过 HTTPS 直连 DeepSeek 或任意 OpenAI 兼容接口生成周报，完全不经由作者服务器。
-- **本地优先 + iCloud 云盘同步**：默认支持 iCloud Drive 自动同步（可随时在设置中开关，切换时原子搬迁不丢数据），关闭后仅存本机。
+- **简光统一账号云同步 + 本地优先 + iCloud**：
+  - 支持可选登录简光导航网站（`lumofyi.com`）同一套账号（微信服务号扫码 / 手机验证码 / 邮箱验证码），跨设备自动双向同步便签、项目与完成历史（CAS 乐观锁防覆盖 + 冲突无损合并 + 本机窗口坐标隔离）。
+  - 依然支持默认 iCloud Drive 自动同步与纯本机离线使用，退出登录后本机便签完整保留。
 - **安全自动更新**：主更新源直连简光自有服务器（`https://app.lumofyi.com/api/v1/release/notes/update.json`，国内高速），并配置 GitHub Releases `latest.json` 作为自动容灾备用源；支持后台预下载实时百分比进度条、强制 HTTPS、SHA-256 与签名完整性校验、POSIX 路径安全转义及一键「重启并安装」。
 
 ---
