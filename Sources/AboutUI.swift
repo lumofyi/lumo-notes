@@ -101,6 +101,11 @@ final class AboutWindowController: NSWindowController {
 // MARK: - 更新日志
 
 private let changelogText = """
+1.3.1（修复登录窗口无法弹出与菜单状态）
+• 修复点击菜单栏「登录简光账号…」及设置页登录按钮无反应的问题（显式提供无参 LoginWindowController() 构造器，避免误命中父类空 window 初始化）
+• 修复未登录时菜单栏「立即云同步」未正确置灰的问题（实现 NSMenuItemValidation）
+• 优化微信扫码二维码加载：避免首次打开重复拉取两次二维码，并在关闭窗口时可靠停止轮询定时器
+
 1.3.0（简光统一账号登录与跨设备云同步）
 • 接入与简光导航网站（lumofyi.com）完全同一套账号体系：微信服务号扫码关注登录、手机号 6 位验证码登录、邮箱 6 位验证码登录及账号绑定合并
 • 新增便签、项目与完成历史云端双向同步（独立存储 + CAS 乐观锁防覆盖 + 冲突无损合并 + 本机窗口坐标隔离），可与 iCloud 云盘同时开启

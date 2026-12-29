@@ -174,7 +174,7 @@ final class WechatQRController: ObservableObject {
 struct LoginView: View {
     @ObservedObject private var auth = AuthStore.shared
     @ObservedObject private var sync = CloudSyncManager.shared
-    @StateObject private var qr = WechatQRController()
+    @ObservedObject var qr: WechatQRController
 
     @State private var selectedWay: AuthStore.LoginWay = .wechat
     @State private var bindMode: AuthStore.LoginWay? = nil
@@ -245,13 +245,14 @@ struct LoginView: View {
             auth.loadConfig {
                 if !auth.isLoggedIn && bindMode == nil {
                     if !auth.wechatEnabled {
+                        qr.stop()
                         selectedWay = auth.phoneEnabled ? .phone : .email
-                    } else if selectedWay == .wechat {
+                    } else if selectedWay == .wechat && qr.phase == .idle {
                         qr.start(manual: true)
                     }
                 }
             }
-            if !auth.isLoggedIn && bindMode == nil && auth.wechatEnabled && selectedWay == .wechat {
+            if !auth.isLoggedIn && bindMode == nil && auth.wechatEnabled && selectedWay == .wechat && qr.phase == .idle {
                 qr.start(manual: true)
             }
         }
@@ -708,10 +709,17 @@ struct LoginView: View {
     }
 }
 
-final class LoginWindowController: NSWindowController {
-    convenience init(bindWay: AuthStore.LoginWay? = nil) {
+final class LoginWindowController: NSWindowController, NSWindowDelegate {
+    private let qrController = WechatQRController()
+
+    /// 显式提供无参构造器，避免无参调用 LoginWindowController() 命中父类 NSWindowController.init() 导致 window == nil
+    convenience init() {
+        self.init(bindWay: nil)
+    }
+
+    convenience init(bindWay: AuthStore.LoginWay?) {
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 390, height: 470),
+            contentRect: NSRect(x: 0, y: 0, width: 390, height: 480),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
@@ -720,8 +728,17 @@ final class LoginWindowController: NSWindowController {
         window.center()
         window.isReleasedWhenClosed = false
         self.init(window: window)
-        window.contentView = NSHostingView(rootView: LoginView(initialBindWay: bindWay, onClose: { [weak self] in
+        window.delegate = self
+        window.contentView = NSHostingView(rootView: LoginView(qr: qrController, initialBindWay: bindWay, onClose: { [weak self] in
             self?.close()
         }))
+    }
+
+    deinit {
+        qrController.stop()
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        qrController.stop()
     }
 }

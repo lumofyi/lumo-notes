@@ -1,5 +1,13 @@
 # 更新日志
 
+## v1.3.1（2026-12-29）— 修复登录窗口无法弹出与菜单状态
+
+### 修复与改进
+- 修复点击菜单栏「登录简光账号…」、Dock 菜单及设置页「登录简光账号」按钮无反应的问题：显式定义无参 `LoginWindowController()` 构造器，避免 Swift 重载解析命中父类 `NSWindowController.init()` 导致 `window == nil`。
+- 实现 `NSMenuItemValidation`，确保未登录时菜单栏「立即云同步」正确置灰。
+- 修复 `LoginView.onAppear` 重复触发两次微信二维码拉取的问题，并由 `LoginWindowController` 在 `windowWillClose` / `deinit` 中统一停止扫码轮询定时器。
+- 新增 `LoginWindowController()` / `LoginWindowController(bindWay:)` 非空窗口回归单元测试。
+
 ## v1.3.0（2026-12-29）— 接入简光统一账号登录与跨设备云同步
 
 ### 新增与改进

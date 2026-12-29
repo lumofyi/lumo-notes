@@ -3,7 +3,7 @@ import SwiftUI
 
 // MARK: - 应用主体
 
-final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemValidation {
     private var controllers: [UUID: NoteWindowController] = [:]
     private var historyController: HistoryWindowController?
     private var projectController: ProjectWindowController?
@@ -195,6 +195,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSApp.mainMenu = main
     }
 
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if menuItem.tag == 9002 {
+            return AuthStore.shared.isLoggedIn
+        }
+        return true
+    }
+
     // 主菜单打开前动态刷新状态(隐藏/显示文案、登录状态)
     func menuWillOpen(_ menu: NSMenu) {
         if let acctItem = menu.item(withTag: 9001) {
@@ -264,9 +271,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         projectController?.window?.makeKeyAndOrderFront(nil)
     }
     @objc private func showLoginClicked() {
-        loginController = LoginWindowController()
+        loginController?.close()
+        let controller = LoginWindowController()
+        loginController = controller
         NSApp.activate(ignoringOtherApps: true)
-        loginController?.window?.makeKeyAndOrderFront(nil)
+        controller.showWindow(nil)
+        controller.window?.center()
+        controller.window?.makeKeyAndOrderFront(nil)
     }
     @objc private func syncNowClicked() {
         CloudSyncManager.shared.syncNow(reason: .manual)

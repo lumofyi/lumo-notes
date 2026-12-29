@@ -374,6 +374,12 @@ do {
     }
     expect(mergedConflict.projects.count == 2, "合并保留双端项目并集")
     expect(mergedConflict.history.count == 2 && mergedConflict.history[0].id == h1.id, "历史记录按 ID 去重并升序排列")
+
+    // 回归校验：无参 LoginWindowController() 不得命中父类 NSWindowController.init() 导致 window == nil
+    let loginWC = LoginWindowController()
+    expect(loginWC.window != nil && loginWC.window?.title == "简光账号与云同步", "LoginWindowController() 正确创建登录窗口")
+    let bindWC = LoginWindowController(bindWay: .email)
+    expect(bindWC.window != nil && bindWC.window?.title == "绑定登录方式", "LoginWindowController(bindWay:) 正确创建绑定窗口")
 }
 
 print("\n测试汇总: \(passed) 通过, \(failed) 失败")
